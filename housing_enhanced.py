@@ -36,6 +36,12 @@ CACHE_SCHEMA_VERSION = "3"
 SMART_TRUNCATION_ALGORITHM = "order_preserving_budget_v1"
 PARSE_RETRY_LIMIT = 1
 _PDF_EXTRACTION_LOCK = threading.Lock()
+_KEEP_CORE_LIST_ITEMS = "Do not truncate any core item in a list."
+_CHECK_TABLE_LABELS = "Check full column headers and row labels, and never use a subgroup row as the total."
+_RESOLVE_SOURCE_CONFLICTS = (
+    "If the abstract conflicts with the methods, results, or tables, use the specific details "
+    "from those sections and briefly note the discrepancy in the answer."
+)
 
 
 def _canonical_json(data: Any) -> str:
@@ -569,7 +575,7 @@ class SystematicReviewAutomation:
     def _extraction_prompt_fingerprint_source(self) -> Dict[str, Any]:
         return {
             'prompt': self.extraction_prompt,
-            'quote_then_answer': 'v2' if self.extraction_mode == 'optimized' else False,
+            'quote_then_answer': 'v3' if self.extraction_mode == 'optimized' else False,
             'fields': self.extraction_fields,
         }
 
@@ -1222,6 +1228,7 @@ class SystematicReviewAutomation:
                         "Preserve punctuation and inline citations. Split at headers or layout "
                         "interruptions instead of rewriting. For table-only evidence, copy "
                         "the header and data rows verbatim, separated by ' ... '. "
+                        f"{_KEEP_CORE_LIST_ITEMS} {_CHECK_TABLE_LABELS} "
                         "Use 'Not reported' if the source contains no relevant evidence."
                     ),
                 ),
@@ -1233,6 +1240,7 @@ class SystematicReviewAutomation:
                     description=(
                         f"Extracted value for '{field_name}'. "
                         "Use the evidence fragments to report all supported elements accurately. "
+                        f"{_RESOLVE_SOURCE_CONFLICTS} "
                         "Do not invent unreported facts. Use 'Not reported' if the source "
                         "contains no relevant evidence."
                     ),
@@ -1557,8 +1565,10 @@ class SystematicReviewAutomation:
                     "  2. For each element, copy the shortest continuous verbatim passage into field_quote; "
                     "join nonadjacent fragments with ' ... '. Preserve punctuation and inline citations. "
                     "Split at headers or layout interruptions instead of rewriting. For table-only evidence, "
-                    "copy the header and data rows verbatim, separated by ' ... '.\n"
+                    "copy the header and data rows verbatim, separated by ' ... '. "
+                    f"{_KEEP_CORE_LIST_ITEMS} {_CHECK_TABLE_LABELS}\n"
                     "  3. Use the evidence fragments to write a complete answer without inventing unreported facts. "
+                    f"{_RESOLVE_SOURCE_CONFLICTS} "
                     "If no relevant text exists, set both field_quote and field to 'Not reported'.\n\n"
                     "Return ONLY valid JSON (no prose, no markdown fences):\n"
                     "{\n" + "\n".join(qa_lines).rstrip(',') + "\n}"

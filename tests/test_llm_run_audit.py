@@ -209,7 +209,7 @@ def test_fixed_cache_keys(make_automation):
         kind="extraction", text=text, prompt=auto._extraction_prompt_fingerprint_source(),
     )
     assert screening["cache_key"] == "788354ed11512f6d510a339aff4494bcdfbc3a797fa3c79739192a2c360711ed"
-    assert extraction["cache_key"] == "f4b94f1e238298ba749c20bdc0a4b81c89f1e67d7490198a2a85d201bd9fc517"
+    assert extraction["cache_key"] == "a9d6d3a3d17b66afdb90cc9a544e93a43d4a8cd331b7d6cf5c393395e66717af"
 
 
 @pytest.mark.parametrize(
