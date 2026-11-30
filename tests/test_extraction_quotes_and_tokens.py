@@ -214,8 +214,22 @@ def test_raw_and_optimized_use_disjoint_caches_and_export_quotes(build):
             assert first_values[column] == emitted_quote
             assert second_values[column] in (None, "")
         else:
-            assert "Study Design_quote" not in first
-            assert "Study Design Quote" not in headers
+            assert not {"Study Design_quote", "Study Design_page", "Study Design_quote_status"} & first.keys()
+            assert not {"Study Design Quote", "Study Design Page", "Study Design Quote Status"} & set(headers)
+
+    # A raw response can contain unexpected keys, but only user fields are exported.
+    baseline.fields["Study Design_quote"] = emitted_quote
+    raw.extraction_results = [baseline]
+    raw.write_extraction_csv()
+    raw.write_extraction_excel()
+    with raw.extraction_csv.open(encoding="utf-8", newline="") as file:
+        assert csv.DictReader(file).fieldnames == raw._extraction_base_headers() + list(raw._extraction_metadata_columns())
+    workbook = load_workbook(raw.extraction_excel, read_only=True)
+    try:
+        headers = next(workbook.active.values)
+        assert not {"Study Design Quote", "Study Design Page", "Study Design Quote Status"} & set(headers)
+    finally:
+        workbook.close()
 
 
 def test_audit_counts_structured_fallback_and_parse_retry(build):
@@ -276,3 +290,162 @@ def test_pdf_conversion_only_passes_supported_keywords(monkeypatch, build, tmp_p
     if implementation is modern:
         expected["use_ocr"] = False
     assert page_options == expected
+    result = auto._verify_extraction_quotes("fixture extracted text", path.name, {
+        "Study Design_quote": "fixture extracted text",
+    })
+    assert result == {"Study Design": {"status": "pass", "matched_pages": ""}}
+
+
+@pytest.mark.parametrize("skip_pages", [0, 1])
+def test_quote_pages_from_real_pdf_survive_model_cache(build, tmp_path, skip_pages):
+    import pymupdf
+
+    auto, manager = build(skip_pages=skip_pages)
+    path = tmp_path / "proof.pdf"
+    first = "The report called the result 'consistent'."
+    second = "The follow-up confirmed the original measurement."
+    with pymupdf.open() as document:
+        if skip_pages:
+            document.new_page().insert_text((72, 100), "Excluded cover page.")
+        for sentence in (first, second):
+            document.new_page().insert_text((72, 100), sentence)
+        document.save(path)
+
+    quote = first.replace("'", "\u2019") + " ... " + second
+    manager.chat_completion_structured.return_value = (SimpleNamespace(model_dump=lambda: {
+        "study_design": "A repeat measurement",
+        "study_design_quote": quote,
+    }), 12)
+
+    text, ok = auto.extract_text_from_pdf(path)
+    assert ok and first in text and second in text and "Excluded cover page" not in text
+    fresh = auto.extract_data(text, path.name)
+    cached = auto.extract_data(text, path.name)
+    pages = f"{skip_pages + 1},{skip_pages + 2}"
+    assert fresh.evidence_grounding == cached.evidence_grounding == {
+        "Study Design": {"status": "pass", "matched_pages": pages},
+    }
+    assert cached.fields == fresh.fields
+    assert set(fresh.fields) == {"Study Design", "Study Design_quote", "study_design", "study_design_quote"}
+    assert cached.api_tokens_used == 0
+    manager.chat_completion_structured.assert_called_once()
+    first_call, cache_hit = audit(auto)
+    assert cache_hit["cache_hit"]
+    cache_record = json.loads(
+        (auto.cache_folder / f"extraction_{first_call['cache_key']}.json").read_text(encoding="utf-8")
+    )
+    assert set(cache_record) == {"fields", "api_tokens_used", "cache_metadata"}
+    assert cache_record["fields"] == fresh.fields
+
+    auto.extraction_results = [cached]
+    auto.write_extraction_csv()
+    auto.write_extraction_excel()
+    with auto.extraction_csv.open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        assert reader.fieldnames[4:7] == ["Study Design_quote", "Study Design_page", "Study Design_quote_status"]
+        row = next(reader)
+        assert row["Study Design_page"] == pages
+        assert row["Study Design_quote_status"] == "pass"
+    workbook = load_workbook(auto.extraction_excel, read_only=True)
+    try:
+        headers, row = workbook.active.values
+        assert headers[4:7] == ("Study Design Quote", "Study Design Page", "Study Design Quote Status")
+        assert row[4:7] == (quote, pages, "pass")
+    finally:
+        workbook.close()
+
+
+def test_quote_export_flags_unverified_evidence_and_avoids_colliding_headers(build):
+    auto, manager = build()
+    auto.extraction_fields += ["Study Design page", "Study Design_quote_status"]
+    reported = "The experiment lasted exactly six weeks."
+    data = {
+        "study_design": "Six weeks",
+        "study_design_quote": f"{reported} ... A fabricated statement about the experiment.",
+        "study_design_page": "user page value",
+        "study_design_page_quote": "not found",
+        "study_design_quote_status": "Not reported",
+        "study_design_quote_status_quote": "Not reported",
+    }
+    manager.chat_completion_structured.return_value = (
+        SimpleNamespace(model_dump=lambda: data.copy()), 10,
+    )
+    result = auto.extract_data(reported, "fixture.pdf")
+    assert result.evidence_grounding == {
+        "Study Design": {"status": "partial", "matched_pages": ""},
+        "Study Design page": {"status": "no_excerpt", "matched_pages": ""},
+        "Study Design_quote_status": {"status": "not_reported", "matched_pages": ""},
+    }
+
+    auto.extraction_results = [result]
+    auto.write_extraction_csv()
+    auto.write_extraction_excel()
+    with auto.extraction_csv.open(encoding="utf-8", newline="") as file:
+        row = next(csv.DictReader(file))
+    assert row["Study Design page"] == "user page value"
+    assert row["Study Design_quote_status"] == "Not reported"
+    assert row["Study Design_page_2"] == ""
+    assert row["Study Design_quote_status_2"] == "partial"
+    workbook = load_workbook(auto.extraction_excel)
+    try:
+        sheet = workbook.active
+        headers = [cell.value for cell in sheet[1]]
+        assert len(headers) == len(set(headers))
+        assert sheet[2][headers.index("Study Design Page")].value == "user page value"
+        assert sheet[2][headers.index("Study Design Page 2")].value in (None, "")
+        flagged = sheet[2][headers.index("Study Design Quote Status 2")]
+        assert flagged.value == "partial"
+        assert flagged.fill.fgColor.rgb.endswith("FFEB9C")
+    finally:
+        workbook.close()
+
+    summary = auto._generate_summary()
+    assert summary["evidence_grounding"] == {
+        "quoted_fields": 1, "verified_fields": 0, "strict_pass_fields": 0,
+        "fragmented_pass_fields": 0, "physical_page_located_fields": 0, "unverified_fields": 1,
+    }
+    summary_text = auto.summary_report.read_text(encoding="utf-8")
+    assert "EVIDENCE GROUNDING" in summary_text and "Unverified fields: 1" in summary_text
+
+
+@pytest.mark.parametrize("backend", ["pymupdf4llm", "pdfplumber", "pypdf2"])
+def test_pdf_page_offsets_survive_reference_stripping(monkeypatch, build, tmp_path, backend):
+    from contextlib import nullcontext
+
+    import pymupdf
+
+    auto, _ = build(skip_pages=1, strip_references=True)
+    path = tmp_path / "source.pdf"
+    path.touch()
+    monkeypatch.setattr(pymupdf, "open", lambda _path: nullcontext(SimpleNamespace(page_count=3)))
+    source_pages = [
+        "An ignored cover page.",
+        "A quotable sentence on the second page.",
+        "The last retained sentence.\n## References\nA bibliography entry.",
+    ]
+    if backend == "pymupdf4llm":
+        def converter(path, *, pages, page_chunks):
+            assert pages == [1, 2] and page_chunks
+            return [{"metadata": {"page": 2}, "text": source_pages[1]},
+                    {"text": source_pages[2]}]
+
+        monkeypatch.setitem(sys.modules, "pymupdf4llm", SimpleNamespace(to_markdown=converter))
+    else:
+        monkeypatch.setitem(sys.modules, "pymupdf4llm", None)
+        fake_pages = [SimpleNamespace(extract_text=lambda content=content: content) for content in source_pages]
+        if backend == "pdfplumber":
+            monkeypatch.setitem(sys.modules, "pdfplumber", SimpleNamespace(
+                open=lambda _path: nullcontext(SimpleNamespace(pages=fake_pages)),
+            ))
+        else:
+            monkeypatch.setitem(sys.modules, "pdfplumber", None)
+            reader = SimpleNamespace(is_encrypted=False, pages=fake_pages)
+            monkeypatch.setitem(sys.modules, "PyPDF2", SimpleNamespace(PdfReader=lambda _file: reader))
+
+    text, ok = auto.extract_text_from_pdf(path)
+    assert ok and text == f"{source_pages[1]}\nThe last retained sentence."
+    assert auto._last_text_extraction_metadata[path.name]["extraction_method"] == backend
+    grounding = auto._verify_extraction_quotes(text, path.name, {"Study Design_quote": source_pages[1]})
+    assert grounding["Study Design"] == {"status": "pass", "matched_pages": "2"}
+    grounding = auto._verify_extraction_quotes(text, path.name, {"Study Design_quote": "A bibliography entry."})
+    assert grounding["Study Design"] == {"status": "fail", "matched_pages": ""}

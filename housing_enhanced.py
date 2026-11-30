@@ -42,6 +42,8 @@ _RESOLVE_SOURCE_CONFLICTS = (
     "If the abstract conflicts with the methods, results, or tables, use the specific details "
     "from those sections and briefly note the discrepancy in the answer."
 )
+_TYPOGRAPHIC_QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
+_UNVERIFIED_QUOTE_STATUSES = {"partial", "fail"}
 
 
 def _canonical_json(data: Any) -> str:
@@ -171,6 +173,7 @@ class ExtractionResult(TextInputMetadata):
     fields:          Dict[str, Any] = field(default_factory=dict)
     processing_time: float = 0.0
     api_tokens_used: int   = 0
+    evidence_grounding: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
 
 def _aggregate_screening_passes(results: List[ScreeningResult]) -> ScreeningResult:
@@ -452,6 +455,7 @@ class SystematicReviewAutomation:
         self.screening_results:  List[ScreeningResult]  = []
         self.extraction_results: List[ExtractionResult] = []
         self._paper_texts:       Dict[str, str]         = {}  # legacy compatibility; not populated
+        self._paper_pages: Dict[str, List[Tuple[int, str]]] = {}
         self._paper_text_metadata: Dict[str, Dict[str, Any]] = {}
         self._last_text_extraction_metadata: Dict[str, Dict[str, Any]] = {}
         self._batch_text_hashes: Dict[Path, Optional[Tuple[str, str]]] = {}
@@ -1067,6 +1071,10 @@ class SystematicReviewAutomation:
         reading order, multi-column layouts, and tables).
         Falls back to pdfplumber → PyPDF2 if PyMuPDF4LLM is unavailable.
         """
+        with self._lock:
+            self._paper_pages.pop(self._pdf_display_name(pdf_path), None)
+        keep_pages = self.extraction_mode == 'optimized' and not self.dry_run
+
         # Primary: PyMuPDF4LLM — academic-grade PDF → Markdown conversion
         try:
             import pymupdf4llm
@@ -1083,10 +1091,12 @@ class SystematicReviewAutomation:
                         implementation = getattr(rag, 'to_markdown', None)
                     if callable(implementation):
                         parameters = {**inspect.signature(implementation).parameters, **parameters}
-                options = {name: False for name in ('use_ocr', 'show_progress')
-                           if name in parameters and parameters[name].kind in (
-                               inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD
-                           )}
+                keywords = {name for name, param in parameters.items() if param.kind in (
+                    inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD
+                )}
+                options = {name: False for name in ('use_ocr', 'show_progress') if name in keywords}
+                if keep_pages and 'page_chunks' in keywords:
+                    options['page_chunks'] = True
             except (TypeError, ValueError):
                 pass
             if self.skip_pages:
@@ -1097,18 +1107,15 @@ class SystematicReviewAutomation:
                     self._record_text_extraction_metadata(pdf_path, method='pymupdf4llm', status='no_extractable_text')
                     return 'Error: No pages remain after skipping cover pages', False
                 options['pages'] = pages
-            md_text = converter(str(pdf_path), **options)
+            converted = converter(str(pdf_path), **options)
+            md_pages = []
+            if isinstance(converted, str):
+                md_text = converted
+            else:
+                md_pages = self._markdown_page_texts(converted)
+                md_text = "".join(text for _, text in md_pages)
             if md_text.strip():
-                if self.strip_references:
-                    md_text = self._strip_references_from_md(md_text)
-                self._record_text_extraction_metadata(
-                    pdf_path,
-                    method='pymupdf4llm',
-                    status='ok',
-                    text=md_text,
-                )
-                self.logger.info(f"PyMuPDF4LLM: {len(md_text):,} chars from {pdf_path.name}")
-                return md_text, True
+                return self._finish_pdf_text(pdf_path, 'pymupdf4llm', md_text, md_pages)
         except ImportError:
             self.logger.warning("pymupdf4llm not installed — falling back to pdfplumber")
         except Exception as e:
@@ -1119,19 +1126,16 @@ class SystematicReviewAutomation:
             import pdfplumber
             with pdfplumber.open(pdf_path) as pdf:
                 page_count = len(pdf.pages)
-                text = "\n".join((p.extract_text() or "") for p in pdf.pages[self.skip_pages:])
+                page_texts = [
+                    (number, page.extract_text() or "")
+                    for number, page in enumerate(pdf.pages[self.skip_pages:], self.skip_pages + 1)
+                ]
+            text = "\n".join(content for _, content in page_texts)
             if text.strip():
-                if self.strip_references:
-                    text = self._strip_references_from_md(text)
-                self._record_text_extraction_metadata(
-                    pdf_path,
-                    method='pdfplumber',
-                    status='ok',
-                    text=text,
-                    page_count=page_count,
+                return self._finish_pdf_text(
+                    pdf_path, 'pdfplumber', text, page_texts if keep_pages else [],
+                    page_count=page_count, separator="\n",
                 )
-                self.logger.info(f"pdfplumber: {len(text):,} chars from {pdf_path.name}")
-                return text, True
         except ImportError:
             pass
         except Exception as e:
@@ -1156,20 +1160,15 @@ class SystematicReviewAutomation:
                     if i < self.skip_pages:
                         continue
                     try:
-                        page_texts.append(page.extract_text() or "")
+                        page_texts.append((i + 1, page.extract_text() or ""))
                     except Exception as pe:
                         self.logger.warning(f"Page {i+1} skip in {pdf_path.name}: {pe}")
-                text = "\n".join(page_texts)
+            text = "\n".join(content for _, content in page_texts)
             if text.strip():
-                self._record_text_extraction_metadata(
-                    pdf_path,
-                    method='pypdf2',
-                    status='ok',
-                    text=text,
-                    page_count=page_count,
+                return self._finish_pdf_text(
+                    pdf_path, 'pypdf2', text, page_texts if keep_pages else [],
+                    page_count=page_count, separator="\n",
                 )
-                self.logger.info(f"PyPDF2: {len(text):,} chars from {pdf_path.name}")
-                return text, True
             self._record_text_extraction_metadata(
                 pdf_path,
                 method='pypdf2',
@@ -1184,6 +1183,42 @@ class SystematicReviewAutomation:
                 status='error',
             )
             return f"Error reading PDF: {e}", False
+
+    def _markdown_page_texts(self, chunks) -> List[Tuple[int, str]]:
+        page_texts = []
+        for index, chunk in enumerate(chunks, self.skip_pages + 1):
+            metadata = chunk.get('metadata') or {}
+            try:
+                number = int(metadata.get('page_number') or metadata.get('page') or index)
+            except (TypeError, ValueError):
+                number = index
+            page_texts.append((number, (chunk.get('text') or "").rstrip("\n") + "\n"))
+        numbers = [number for number, _ in page_texts]
+        # Legacy converters can number their selected chunks starting at 0 or 1.
+        if numbers and (min(numbers) <= self.skip_pages or numbers != sorted(set(numbers))):
+            return [(i, text) for i, (_, text) in enumerate(page_texts, self.skip_pages + 1)]
+        return page_texts
+
+    def _finish_pdf_text(
+        self, pdf_path: Path, method: str, text: str, pages: List[Tuple[int, str]],
+        *, page_count: Optional[int] = None, separator: str = "",
+    ) -> Tuple[str, bool]:
+        if self.strip_references and (method != 'pypdf2' or pages):
+            text = self._strip_references_from_md(text)
+        if pages:
+            retained = []
+            offset = 0
+            for number, content in pages:
+                if offset >= len(text):
+                    break
+                end = offset + len(content) + len(separator)
+                retained.append((number, text[offset:end]))
+                offset = end
+            with self._lock:
+                self._paper_pages[self._pdf_display_name(pdf_path)] = retained
+        self._record_text_extraction_metadata(pdf_path, method=method, status='ok', text=text, page_count=page_count)
+        self.logger.info(f"{method}: {len(text):,} chars from {pdf_path.name}")
+        return text, True
 
     def _strip_references_from_md(self, text: str) -> str:
         """
@@ -1481,6 +1516,43 @@ class SystematicReviewAutomation:
 
     # ── Extraction ───────────────────────────────────────────────────────────
 
+    def _verify_extraction_quotes(
+        self, text: str, filename: str, fields: Dict[str, Any],
+    ) -> Dict[str, Dict[str, str]]:
+        if self.extraction_mode != 'optimized':
+            return {}
+        quotes = {name: fields[f"{name}_quote"] for name in self.extraction_fields
+                  if f"{name}_quote" in fields}
+        if not quotes:
+            return {}
+        try:
+            from evaluation.extraction.extraction_utils import check_excerpt_with_pages, is_missing
+        except ImportError as error:
+            self.logger.warning("Quote verification unavailable (%s): %s", filename, error)
+            return {}
+
+        with self._lock:
+            pages = self._paper_pages.get(filename, [])
+        # Direct callers may pass text that did not come from this PDF conversion.
+        if pages and "".join(content for _, content in pages) != text:
+            pages = []
+        normalized_text = text.translate(_TYPOGRAPHIC_QUOTES)
+        normalized_pages = [(number, content.translate(_TYPOGRAPHIC_QUOTES)) for number, content in pages]
+        grounding = {}
+        for name, quote in quotes.items():
+            quote_text = str(quote).strip()
+            marker = quote_text.casefold().replace('_', ' ')
+            if is_missing(quote) or marker in {'not found', 'no quote'}:
+                value = str(fields.get(name, '')).strip().casefold().replace('_', ' ')
+                status = 'not_reported' if value == 'not reported' else 'no_excerpt'
+                matched_pages = ""
+            else:
+                status, _, _, _, matched_pages = check_excerpt_with_pages(
+                    normalized_text, quote_text.translate(_TYPOGRAPHIC_QUOTES), normalized_pages, near=1.0,
+                )
+            grounding[name] = {'status': status, 'matched_pages': matched_pages}
+        return grounding
+
     def extract_data(self, text: str, filename: str) -> ExtractionResult:
         start = time.time()
         tokens = 0
@@ -1538,6 +1610,7 @@ class SystematicReviewAutomation:
                     api_tokens_used=0,
                     **asdict(text_input),
                 )
+                result.evidence_grounding = self._verify_extraction_quotes(text, filename, result.fields)
                 self._write_audit_event(
                     kind='extraction',
                     filename=filename,
@@ -1641,6 +1714,7 @@ class SystematicReviewAutomation:
                 api_tokens_used=tokens,
                 **asdict(text_input),
             )
+            result.evidence_grounding = self._verify_extraction_quotes(text, filename, data)
 
             self._cache_save(cache_key, 'extraction', {
                 'fields': data,
@@ -1763,6 +1837,7 @@ class SystematicReviewAutomation:
             self._paper_text_metadata.clear()
             self._last_text_extraction_metadata.clear()
             with self._lock:
+                self._paper_pages.clear()
                 self._batch_text_hashes.clear()
                 self._text_input_counts = self._new_text_input_counts()
                 self._extra_screening_passes = 0
@@ -1771,6 +1846,8 @@ class SystematicReviewAutomation:
             self._write_run_config()
             return self._process_batch()
         finally:
+            with self._lock:
+                self._paper_pages.clear()
             self._run_lock.release()
 
     def _process_batch(self) -> Dict:
@@ -1797,6 +1874,7 @@ class SystematicReviewAutomation:
             if sr:
                 self.screening_results.append(sr)
                 with self._lock:
+                    self._paper_pages.pop(sr.filename, None)
                     self.stats['processed_files'] += 1
                     if sr.decision == "Error":
                         self.stats['failed_files'] += 1
@@ -1858,8 +1936,8 @@ class SystematicReviewAutomation:
     def _extraction_base_headers(self) -> List[str]:
         return ["filename"] + self.extraction_fields + ["processing_time", "api_tokens_used"]
 
-    def _extraction_quote_columns(self) -> Dict[str, str]:
-        if not self.include_extraction_quotes:
+    def _extraction_evidence_columns(self) -> Dict[str, Tuple[str, str]]:
+        if not self.include_extraction_quotes or self.extraction_mode != 'optimized':
             return {}
         headers = self._extraction_base_headers()
         used = {self._excel_column_title(name) for name in headers}
@@ -1869,13 +1947,15 @@ class SystematicReviewAutomation:
             quote = f"{field_name}_quote"
             if quote not in available or quote in headers:
                 continue
-            column = quote
-            suffix = 2
-            while self._excel_column_title(column) in used:
-                column = f"{quote}_{suffix}"
-                suffix += 1
-            columns[quote] = column
-            used.add(self._excel_column_title(column))
+            for base, key in ((quote, "quote"), (f"{field_name}_page", "matched_pages"),
+                              (f"{field_name}_quote_status", "status")):
+                column = base
+                suffix = 2
+                while self._excel_column_title(column) in used:
+                    column = f"{base}_{suffix}"
+                    suffix += 1
+                columns[column] = (field_name, key)
+                used.add(self._excel_column_title(column))
         return columns
 
     @staticmethod
@@ -1884,7 +1964,7 @@ class SystematicReviewAutomation:
 
     def _extraction_metadata_columns(self, headers=None) -> Dict[str, str]:
         if headers is None:
-            headers = self._extraction_base_headers() + list(self._extraction_quote_columns().values())
+            headers = self._extraction_base_headers() + list(self._extraction_evidence_columns())
         used = {self._excel_column_title(name) for name in headers}
         columns = {}
         for name in TEXT_INPUT_COLUMNS:
@@ -1901,12 +1981,16 @@ class SystematicReviewAutomation:
         return columns
 
     def _extraction_row(self, result: ExtractionResult, metadata_columns: Dict[str, str],
-                        quote_columns: Dict[str, str]) -> Dict[str, Any]:
+                        evidence_columns: Dict[str, Tuple[str, str]]) -> Dict[str, Any]:
         row = {'filename': result.filename,
                'processing_time': round(result.processing_time, 2),
                'api_tokens_used': result.api_tokens_used}
         row.update(result.fields)
-        row.update({column: result.fields.get(quote, "") for quote, column in quote_columns.items()})
+        for column, (name, key) in evidence_columns.items():
+            if key == "quote":
+                row[column] = result.fields.get(f"{name}_quote", "")
+            else:
+                row[column] = result.evidence_grounding.get(name, {}).get(key, "")
         row.update({column: getattr(result, name) for name, column in metadata_columns.items()})
         return row
 
@@ -1942,15 +2026,15 @@ class SystematicReviewAutomation:
 
     def write_extraction_csv(self):
         try:
-            quote_columns = self._extraction_quote_columns()
-            headers = self._extraction_base_headers() + list(quote_columns.values())
+            evidence_columns = self._extraction_evidence_columns()
+            headers = self._extraction_base_headers() + list(evidence_columns)
             metadata_columns = self._extraction_metadata_columns(headers)
             headers += list(metadata_columns.values())
             with atomic_open(self.extraction_csv, 'w', newline='', encoding='utf-8') as f:
                 w = csv.DictWriter(f, fieldnames=headers, extrasaction='ignore')
                 w.writeheader()
                 for r in self.extraction_results:
-                    w.writerow(csv_row(self._extraction_row(r, metadata_columns, quote_columns)))
+                    w.writerow(csv_row(self._extraction_row(r, metadata_columns, evidence_columns)))
         except Exception as e:
             self.logger.error(f"Extraction CSV: {e}")
             raise
@@ -1998,23 +2082,27 @@ class SystematicReviewAutomation:
     def write_extraction_excel(self):
         try:
             alt     = PatternFill("solid", fgColor="F5F5F5")
+            review  = PatternFill("solid", fgColor="FFEB9C")
             wb      = Workbook()
             ws      = wb.active
             ws.title = "Extracted Data"
-            quote_columns = self._extraction_quote_columns()
-            headers = self._extraction_base_headers() + list(quote_columns.values())
+            evidence_columns = self._extraction_evidence_columns()
+            status_headers = {column for column, (_, key) in evidence_columns.items() if key == "status"}
+            headers = self._extraction_base_headers() + list(evidence_columns)
             metadata_columns = self._extraction_metadata_columns(headers)
             metadata_headers = set(metadata_columns.values())
             headers += list(metadata_columns.values())
             self._excel_header(ws, headers)
 
             for ri, r in enumerate(self.extraction_results, 2):
-                row = self._extraction_row(r, metadata_columns, quote_columns)
+                row = self._extraction_row(r, metadata_columns, evidence_columns)
                 for ci, h in enumerate(headers, 1):
                     value = row.get(h, "")
                     cell = ws.cell(row=ri, column=ci, value=value if h in metadata_headers else str(value))
                     cell.alignment = Alignment(wrap_text=True, vertical='top')
-                    if ri % 2 == 0:
+                    if h in status_headers and value in _UNVERIFIED_QUOTE_STATUSES:
+                        cell.fill = review
+                    elif ri % 2 == 0:
                         cell.fill = alt
 
             ws.freeze_panes = "A2"
@@ -2140,6 +2228,18 @@ class SystematicReviewAutomation:
         }
         if self._review_routing_enabled():
             summary['review_routing'] = self._review_routing_summary(summary['prisma']['flagged'])
+        grounded = [record for result in self.extraction_results for record in result.evidence_grounding.values()]
+        if grounded:
+            strict = sum(record['status'] == 'pass' for record in grounded)
+            fragmented = sum(record['status'] == 'pass_fragmented' for record in grounded)
+            summary['evidence_grounding'] = {
+                'quoted_fields': sum(record['status'] not in {'no_excerpt', 'not_reported'} for record in grounded),
+                'verified_fields': strict + fragmented,
+                'strict_pass_fields': strict,
+                'fragmented_pass_fields': fragmented,
+                'physical_page_located_fields': sum(bool(record['matched_pages']) for record in grounded),
+                'unverified_fields': sum(record['status'] in _UNVERIFIED_QUOTE_STATUSES for record in grounded),
+            }
 
         t = s['total_processing_time']
         n = max(s['processed_files'], 1)
@@ -2202,6 +2302,11 @@ class SystematicReviewAutomation:
                             f"truncated={counts['truncated_count']}, cache_hit={counts['cache_hit_count']}, "
                             f"limit_chars={limit}\n")
                 f.write("\n")
+                if 'evidence_grounding' in summary:
+                    f.write("EVIDENCE GROUNDING\n")
+                    for key, count in summary['evidence_grounding'].items():
+                        f.write(f"  {key.replace('_', ' ').capitalize()}: {count}\n")
+                    f.write("\n")
                 f.write("OUTPUT FILES\n")
                 output_keys = ['screening_csv', 'screening_excel']
                 if self.extraction_results:
