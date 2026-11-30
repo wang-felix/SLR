@@ -36,12 +36,6 @@ CACHE_SCHEMA_VERSION = "3"
 SMART_TRUNCATION_ALGORITHM = "order_preserving_budget_v1"
 PARSE_RETRY_LIMIT = 1
 _PDF_EXTRACTION_LOCK = threading.Lock()
-_KEEP_CORE_LIST_ITEMS = "Do not truncate any core item in a list."
-_CHECK_TABLE_LABELS = "Check full column headers and row labels, and never use a subgroup row as the total."
-_RESOLVE_SOURCE_CONFLICTS = (
-    "If the abstract conflicts with the methods, results, or tables, use the specific details "
-    "from those sections and briefly note the discrepancy in the answer."
-)
 _TYPOGRAPHIC_QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
 _UNVERIFIED_QUOTE_STATUSES = {"partial", "fail", "language_mismatch", "too_short"}
 
@@ -579,7 +573,7 @@ class SystematicReviewAutomation:
     def _extraction_prompt_fingerprint_source(self) -> Dict[str, Any]:
         return {
             'prompt': self.extraction_prompt,
-            'quote_then_answer': 'v3' if self.extraction_mode == 'optimized' else False,
+            'quote_then_answer': 'v2' if self.extraction_mode == 'optimized' else False,
             'fields': self.extraction_fields,
         }
 
@@ -1263,7 +1257,6 @@ class SystematicReviewAutomation:
                         "Preserve punctuation and inline citations. Split at headers or layout "
                         "interruptions instead of rewriting. For table-only evidence, copy "
                         "the header and data rows verbatim, separated by ' ... '. "
-                        f"{_KEEP_CORE_LIST_ITEMS} {_CHECK_TABLE_LABELS} "
                         "Use 'Not reported' if the source contains no relevant evidence."
                     ),
                 ),
@@ -1275,7 +1268,6 @@ class SystematicReviewAutomation:
                     description=(
                         f"Extracted value for '{field_name}'. "
                         "Use the evidence fragments to report all supported elements accurately. "
-                        f"{_RESOLVE_SOURCE_CONFLICTS} "
                         "Do not invent unreported facts. Use 'Not reported' if the source "
                         "contains no relevant evidence."
                     ),
@@ -1547,9 +1539,25 @@ class SystematicReviewAutomation:
                 status = 'not_reported' if value == 'not reported' else 'no_excerpt'
                 matched_pages = ""
             else:
-                status, _, _, _, matched_pages = check_excerpt_with_pages(
-                    normalized_text, quote_text.translate(_TYPOGRAPHIC_QUOTES), normalized_pages, near=1.0,
+                normalized_quote = quote_text.translate(_TYPOGRAPHIC_QUOTES)
+                status, segments, _, _, matched_pages = check_excerpt_with_pages(
+                    normalized_text, normalized_quote, normalized_pages, near=1.0,
                 )
+                if status not in {'pass', 'pass_fragmented'}:
+                    unwrapped = ' ... '.join(
+                        part[1:-1] if len(part) >= 2 and part[0] == part[-1] == '"' else part
+                        for part in normalized_quote.split(' ... ')
+                    )
+                    if unwrapped != normalized_quote:
+                        retry_status, retry_segments, _, _, retry_pages = check_excerpt_with_pages(
+                            normalized_text, unwrapped, normalized_pages, near=1.0,
+                        )
+                        # A retry must not succeed by dropping a now-too-short segment.
+                        if retry_segments >= segments and (
+                            retry_status in {'pass', 'pass_fragmented'}
+                            or (retry_status == 'partial' and status != 'partial')
+                        ):
+                            status, matched_pages = retry_status, retry_pages
             grounding[name] = {'status': status, 'matched_pages': matched_pages}
         return grounding
 
@@ -1638,10 +1646,8 @@ class SystematicReviewAutomation:
                     "  2. For each element, copy the shortest continuous verbatim passage into field_quote; "
                     "join nonadjacent fragments with ' ... '. Preserve punctuation and inline citations. "
                     "Split at headers or layout interruptions instead of rewriting. For table-only evidence, "
-                    "copy the header and data rows verbatim, separated by ' ... '. "
-                    f"{_KEEP_CORE_LIST_ITEMS} {_CHECK_TABLE_LABELS}\n"
+                    "copy the header and data rows verbatim, separated by ' ... '.\n"
                     "  3. Use the evidence fragments to write a complete answer without inventing unreported facts. "
-                    f"{_RESOLVE_SOURCE_CONFLICTS} "
                     "If no relevant text exists, set both field_quote and field to 'Not reported'.\n\n"
                     "Return ONLY valid JSON (no prose, no markdown fences):\n"
                     "{\n" + "\n".join(qa_lines).rstrip(',') + "\n}"

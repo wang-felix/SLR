@@ -373,12 +373,8 @@ def test_unaffected_requests_keep_prompt_bytes_and_cache_context(make_batch, mon
         "  2. For each element, copy the shortest continuous verbatim passage into field_quote; "
         "join nonadjacent fragments with ' ... '. Preserve punctuation and inline citations. "
         "Split at headers or layout interruptions instead of rewriting. For table-only evidence, "
-        "copy the header and data rows verbatim, separated by ' ... '. "
-        "Do not truncate any core item in a list. "
-        "Check full column headers and row labels, and never use a subgroup row as the total.\n"
+        "copy the header and data rows verbatim, separated by ' ... '.\n"
         "  3. Use the evidence fragments to write a complete answer without inventing unreported facts. "
-        "If the abstract conflicts with the methods, results, or tables, use the specific details "
-        "from those sections and briefly note the discrepancy in the answer. "
         "If no relevant text exists, set both field_quote and field to 'Not reported'.\n\n"
         "Return ONLY valid JSON (no prose, no markdown fences):\n"
         '{\n    "material_quote": "verbatim sentence(s) from the text",\n'

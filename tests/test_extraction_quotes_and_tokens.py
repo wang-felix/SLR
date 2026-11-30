@@ -146,25 +146,18 @@ def test_raw_and_optimized_use_disjoint_caches_and_export_quotes(build):
     raw, _ = build(extraction_mode="raw")
     optimized_prompt = opt._extraction_prompt_fingerprint_source()
     raw_prompt = raw._extraction_prompt_fingerprint_source()
-    assert optimized_prompt["quote_then_answer"] == "v3"
+    assert optimized_prompt["quote_then_answer"] == "v2"
     assert raw_prompt["quote_then_answer"] is False
-    legacy_prompt = {**optimized_prompt, "quote_then_answer": True}
     current_key = opt._cache_key_context(kind="extraction", text="paper text", prompt=optimized_prompt)
-    legacy_key = opt._cache_key_context(kind="extraction", text="paper text", prompt=legacy_prompt)
-    assert current_key["cache_key"] != legacy_key["cache_key"]
-    v2_prompt = {**optimized_prompt, "quote_then_answer": "v2"}
-    v2_key = opt._cache_key_context(kind="extraction", text="paper text", prompt=v2_prompt)
-    assert current_key["cache_key"] != v2_key["cache_key"]
+    for version in (True, "v3"):
+        previous_prompt = {**optimized_prompt, "quote_then_answer": version}
+        previous_key = opt._cache_key_context(kind="extraction", text="paper text", prompt=previous_prompt)
+        assert current_key["cache_key"] != previous_key["cache_key"]
 
     schema = opt._generate_dynamic_schema()
     quote_field = schema.model_fields["study_design_quote"]
     assert quote_field.default == "Not reported"
     assert "' ... '" in quote_field.description and "Not reported" in quote_field.description
-    assert "Do not truncate any core item in a list." in quote_field.description
-    assert "Check full column headers and row labels" in quote_field.description
-    assert "the abstract conflicts with the methods, results, or tables" in (
-        schema.model_fields["study_design"].description
-    )
     emitted_quote = "Participants were randomly allocated."
     manager.chat_completion_structured.return_value = (
         SimpleNamespace(model_dump=lambda: {"study_design": "randomized", "study_design_quote": emitted_quote}), 15,
@@ -294,6 +287,31 @@ def test_pdf_conversion_only_passes_supported_keywords(monkeypatch, build, tmp_p
         "Study Design_quote": "fixture extracted text",
     })
     assert result == {"Study Design": {"status": "pass", "matched_pages": ""}}
+
+
+@pytest.mark.parametrize(("quote", "status", "pages"), [
+    ('"Sentence one." ... "Sentence two."', "pass", "1,2"),
+    ("\u201cSentence one.\u201d ... \u201cSentence two.\u201d", "pass", "1,2"),
+    ('"Sentence one."', "pass", "3"),
+    ('"Sentence two." ... "This sentence was invented."', "partial", ""),
+    ('"This entire sentence was invented."', "fail", ""),
+    ('"Sentence two." ... "fabricated"', "fail", ""),
+])
+def test_quote_verification_retries_outer_double_quotes_only_after_failure(build, quote, status, pages):
+    auto, _ = build()
+    filename = "sample.pdf"
+    auto._paper_pages[filename] = [
+        (1, "Sentence one.\n"),
+        (2, "Sentence two.\n"),
+        (3, 'The source directly quotes "Sentence one."\n'),
+    ]
+    text = "".join(page for _, page in auto._paper_pages[filename])
+    fields = {"Study Design_quote": quote}
+
+    assert auto._verify_extraction_quotes(text, filename, fields) == {
+        "Study Design": {"status": status, "matched_pages": pages},
+    }
+    assert fields["Study Design_quote"] == quote
 
 
 @pytest.mark.parametrize("skip_pages", [0, 1])
