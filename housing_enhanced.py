@@ -43,7 +43,7 @@ _RESOLVE_SOURCE_CONFLICTS = (
     "from those sections and briefly note the discrepancy in the answer."
 )
 _TYPOGRAPHIC_QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
-_UNVERIFIED_QUOTE_STATUSES = {"partial", "fail"}
+_UNVERIFIED_QUOTE_STATUSES = {"partial", "fail", "language_mismatch", "too_short"}
 
 
 def _canonical_json(data: Any) -> str:
@@ -1192,7 +1192,7 @@ class SystematicReviewAutomation:
                 number = int(metadata.get('page_number') or metadata.get('page') or index)
             except (TypeError, ValueError):
                 number = index
-            page_texts.append((number, (chunk.get('text') or "").rstrip("\n") + "\n"))
+            page_texts.append((number, chunk.get('text') or ""))
         numbers = [number for number, _ in page_texts]
         # Legacy converters can number their selected chunks starting at 0 or 1.
         if numbers and (min(numbers) <= self.skip_pages or numbers != sorted(set(numbers))):
@@ -1203,7 +1203,7 @@ class SystematicReviewAutomation:
         self, pdf_path: Path, method: str, text: str, pages: List[Tuple[int, str]],
         *, page_count: Optional[int] = None, separator: str = "",
     ) -> Tuple[str, bool]:
-        if self.strip_references and (method != 'pypdf2' or pages):
+        if self.strip_references:
             text = self._strip_references_from_md(text)
         if pages:
             retained = []

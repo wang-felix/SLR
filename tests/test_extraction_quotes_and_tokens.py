@@ -319,6 +319,9 @@ def test_quote_pages_from_real_pdf_survive_model_cache(build, tmp_path, skip_pag
 
     text, ok = auto.extract_text_from_pdf(path)
     assert ok and first in text and second in text and "Excluded cover page" not in text
+    raw, _ = build(skip_pages=skip_pages, extraction_mode="raw")
+    dry_run, _ = build(skip_pages=skip_pages, dry_run=True)
+    assert raw.extract_text_from_pdf(path) == dry_run.extract_text_from_pdf(path) == (text, True)
     fresh = auto.extract_data(text, path.name)
     cached = auto.extract_data(text, path.name)
     pages = f"{skip_pages + 1},{skip_pages + 2}"
@@ -355,13 +358,19 @@ def test_quote_pages_from_real_pdf_survive_model_cache(build, tmp_path, skip_pag
         workbook.close()
 
 
-def test_quote_export_flags_unverified_evidence_and_avoids_colliding_headers(build):
+@pytest.mark.parametrize(("quote", "status"), [
+    ("The experiment lasted exactly six weeks. ... A fabricated statement about the experiment.", "partial"),
+    ("A fabricated statement about the experiment.", "fail"),
+    ("\u8fd9\u6b21\u6d4b\u91cf\u5728\u7b2c\u516d\u5468\u7ed3\u675f\u5e76\u8bb0\u5f55\u7ed3\u679c", "language_mismatch"),
+    ("six weeks", "too_short"),
+])
+def test_quote_export_flags_unverified_evidence_and_avoids_colliding_headers(build, quote, status):
     auto, manager = build()
     auto.extraction_fields += ["Study Design page", "Study Design_quote_status"]
     reported = "The experiment lasted exactly six weeks."
     data = {
         "study_design": "Six weeks",
-        "study_design_quote": f"{reported} ... A fabricated statement about the experiment.",
+        "study_design_quote": quote,
         "study_design_page": "user page value",
         "study_design_page_quote": "not found",
         "study_design_quote_status": "Not reported",
@@ -372,7 +381,7 @@ def test_quote_export_flags_unverified_evidence_and_avoids_colliding_headers(bui
     )
     result = auto.extract_data(reported, "fixture.pdf")
     assert result.evidence_grounding == {
-        "Study Design": {"status": "partial", "matched_pages": ""},
+        "Study Design": {"status": status, "matched_pages": ""},
         "Study Design page": {"status": "no_excerpt", "matched_pages": ""},
         "Study Design_quote_status": {"status": "not_reported", "matched_pages": ""},
     }
@@ -385,7 +394,7 @@ def test_quote_export_flags_unverified_evidence_and_avoids_colliding_headers(bui
     assert row["Study Design page"] == "user page value"
     assert row["Study Design_quote_status"] == "Not reported"
     assert row["Study Design_page_2"] == ""
-    assert row["Study Design_quote_status_2"] == "partial"
+    assert row["Study Design_quote_status_2"] == status
     workbook = load_workbook(auto.extraction_excel)
     try:
         sheet = workbook.active
@@ -394,7 +403,7 @@ def test_quote_export_flags_unverified_evidence_and_avoids_colliding_headers(bui
         assert sheet[2][headers.index("Study Design Page")].value == "user page value"
         assert sheet[2][headers.index("Study Design Page 2")].value in (None, "")
         flagged = sheet[2][headers.index("Study Design Quote Status 2")]
-        assert flagged.value == "partial"
+        assert flagged.value == status
         assert flagged.fill.fgColor.rgb.endswith("FFEB9C")
     finally:
         workbook.close()
@@ -426,7 +435,8 @@ def test_pdf_page_offsets_survive_reference_stripping(monkeypatch, build, tmp_pa
     if backend == "pymupdf4llm":
         def converter(path, *, pages, page_chunks):
             assert pages == [1, 2] and page_chunks
-            return [{"metadata": {"page": 2}, "text": source_pages[1]},
+            # One chunk has trailing blank lines, the other has no final newline.
+            return [{"metadata": {"page": 2}, "text": source_pages[1] + "\n\n"},
                     {"text": source_pages[2]}]
 
         monkeypatch.setitem(sys.modules, "pymupdf4llm", SimpleNamespace(to_markdown=converter))
@@ -443,9 +453,18 @@ def test_pdf_page_offsets_survive_reference_stripping(monkeypatch, build, tmp_pa
             monkeypatch.setitem(sys.modules, "PyPDF2", SimpleNamespace(PdfReader=lambda _file: reader))
 
     text, ok = auto.extract_text_from_pdf(path)
-    assert ok and text == f"{source_pages[1]}\nThe last retained sentence."
+    separator = "\n\n" if backend == "pymupdf4llm" else "\n"
+    assert ok and text == f"{source_pages[1]}{separator}The last retained sentence."
     assert auto._last_text_extraction_metadata[path.name]["extraction_method"] == backend
     grounding = auto._verify_extraction_quotes(text, path.name, {"Study Design_quote": source_pages[1]})
     assert grounding["Study Design"] == {"status": "pass", "matched_pages": "2"}
     grounding = auto._verify_extraction_quotes(text, path.name, {"Study Design_quote": "A bibliography entry."})
     assert grounding["Study Design"] == {"status": "fail", "matched_pages": ""}
+
+    if backend == "pypdf2":
+        raw, _ = build(skip_pages=1, strip_references=True, extraction_mode="raw")
+        dry_run, _ = build(skip_pages=1, strip_references=True, dry_run=True)
+        assert raw.extract_text_from_pdf(path) == dry_run.extract_text_from_pdf(path) == (text, True)
+        for instance in (auto, raw, dry_run):
+            instance.strip_references = False
+            assert instance.extract_text_from_pdf(path) == ("\n".join(source_pages[1:]), True)
