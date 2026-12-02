@@ -5,6 +5,7 @@ import importlib
 import json
 import socket
 from decimal import Decimal
+from types import SimpleNamespace
 
 import openai
 import pymupdf
@@ -13,6 +14,7 @@ import requests
 from openpyxl import load_workbook
 
 from evaluation.medical import check_medical_quotes as quotes
+from evaluation.medical import fetch_medical_benchmark as fetcher
 from evaluation.medical import make_blind_review_sheet as blind
 from evaluation.medical import run_medical_eval as runner
 from evaluation.medical import score_medical_eval as scoring
@@ -375,3 +377,226 @@ def test_frozen_pass_and_stop_boundaries():
     assert scoring.evaluate_gates(slow, l1, low_gain)[0] == "STOP"
     run["groups"]["G2"]["parsed"] = 17
     assert scoring.evaluate_gates(run, l1, scores)[0] == "STOP"
+
+
+@pytest.fixture
+def block_benchmark_http(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Unexpected HTTP request in the offline benchmark fetcher test")
+
+    monkeypatch.setattr(requests.Session, "get", unexpected)
+
+
+def test_benchmark_fetcher_default_arguments():
+    assert vars(fetcher.argument_parser().parse_args([])) == {
+        "output": fetcher.ROOT / "test_output" / "medical_eval_v1",
+        "target": 20, "per_review": 8, "review_limit": 8, "id_prefix": "P",
+        "exclude_dataset": [], "discover_reviews": False, "max_chars": 100_000,
+    }
+
+
+@pytest.mark.parametrize(("flag", "value"), [
+    ("--target", "0"), ("--per-review", "-1"), ("--review-limit", "0"),
+    ("--max-chars", "0"), ("--id-prefix", ""), ("--id-prefix", "H2"), ("--id-prefix", "É"),
+])
+def test_benchmark_fetcher_rejects_invalid_arguments(flag, value):
+    with pytest.raises(SystemExit) as exc:
+        fetcher.argument_parser().parse_args([flag, value])
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("directory_exists", [False, True])
+@pytest.mark.usefixtures("block_benchmark_http")
+def test_benchmark_fetcher_rejects_missing_exclusion_csv(tmp_path, capsys, directory_exists):
+    dataset = tmp_path / "excluded"
+    output = tmp_path / "held-out"
+    if directory_exists:
+        dataset.mkdir()
+    with pytest.raises(SystemExit) as exc:
+        fetcher.main(["--output", str(output), "--exclude-dataset", str(dataset)])
+    assert exc.value.code == 2
+    assert f"Excluded dataset is missing {dataset / 'gold_standard.csv'}" in capsys.readouterr().err
+    assert not output.exists()
+
+
+@pytest.mark.usefixtures("block_benchmark_http")
+def test_benchmark_fetcher_builds_independent_holdout(tmp_path, monkeypatch):
+    excluded_a = tmp_path / "development_a"
+    excluded_z = tmp_path / "development_z"
+    columns = ["source_review_pmcid", "pmcid", "doi"]
+    for directory, rows in [
+        (excluded_z, [
+            dict(zip(columns, ["PMC902", "PMC802", "DoI: 10.1234/METADATA"])),
+            dict(zip(columns, ["PMC902", "PMC800", "10.1234/Index"])),
+        ]),
+        (excluded_a, [
+            dict(zip(columns, ["pmc901", " https://pmc.ncbi.nlm.nih.gov/articles/PMC400/ ",
+                               " HTTPS://DX.DOI.ORG/10.1234/Ref "])),
+        ]),
+    ]:
+        directory.mkdir()
+        runner.write_csv(directory / "gold_standard.csv", columns, rows)
+
+    def work(pid, title, topic=None):
+        return {"id": f"W{pid}", "ids": {"pmcid": f"PMC{pid}"}, "doi": None,
+                "display_name": title, "primary_topic": {"display_name": topic} if topic else None}
+
+    builtin = work(100, "Built-in intervention review")
+    excluded = work(902, "Development review")
+    new_review = work(200, "New intervention review", "A new clinical topic")
+    fallback_review = work(300, "Second intervention review")
+    indexed_trial = work(402, "Previously included trial")
+    indexed_trial["ids"].update(pmid="10402", doi="https://doi.org/10.1234/INDEX")
+    discovery_pages = {
+        1: [builtin, excluded, work(999, "Intervention for a condition (Protocol)"), new_review],
+        2: [new_review, fallback_review],
+    }
+    calls = []
+
+    def fake_fetch(http, url, params=None):
+        assert url == fetcher.OPENALEX
+        filter_value = params["filter"]
+        if filter_value == f"{fetcher.REVIEW_FILTER},pmcid:100":
+            assert calls == []
+            calls.append("built-in")
+            return SimpleNamespace(json=lambda: {"results": [builtin]})
+        if filter_value == fetcher.REVIEW_FILTER:
+            assert params["sort"] == "publication_year:desc"
+            assert "primary_topic" in params["select"].split(",")
+            assert params["per_page"] == 100
+            page = params["page"]
+            calls.append(page)
+            return SimpleNamespace(json=lambda: {"results": discovery_pages[page]})
+        assert filter_value.startswith("pmid:")
+        return SimpleNamespace(json=lambda: {"results": [indexed_trial] if "10402" in filter_value else []})
+
+    def study(pid, ref_doi=""):
+        return {"study_id": f"Study {pid}", "table_id": f"T{pid}",
+                "gold": dict.fromkeys(fetcher.FIELD_NAMES.values(), "Synthetic trial information"),
+                "references": [{"pmcid": f"PMC{pid}", "pmid": str(10_000 + pid), "doi": ref_doi}]}
+
+    review_studies = {
+        "PMC100": [study(400), study(401, "10.1234/ref"), study(402), study(403), study(404), study(405)],
+        "PMC200": [study(501)],
+        "PMC300": [study(601)],
+    }
+    downloaded_pdfs = []
+
+    def authorized_versions(http, pid, extension):
+        keys = {extension: f"{pid}.{extension}", "json": f"{pid}.json"}
+        meta = {"pmcid": pid, "pmid": str(10_000 + int(pid.removeprefix("PMC"))),
+                "license_code": "CC BY"}
+        if pid == "PMC403":
+            meta["doi"] = "https://doi.org/10.1234/METADATA"
+        return [(1, keys, meta)]
+
+    def article_file(http, keys, meta, extension):
+        pid = meta["pmcid"]
+        if extension == "xml":
+            assert pid in review_studies
+            return f'<article id="{pid}"/>'.encode()
+        downloaded_pdfs.append(pid)
+        return b"%PDF-mock"
+
+    def parse_studies(root):
+        studies = review_studies[root.get("id")]
+        return len(studies), studies
+
+    def pdf_stats(payload, max_chars):
+        assert payload == b"%PDF-mock"
+        assert max_chars == 55_000
+        return 7000, 2
+
+    monkeypatch.setattr(fetcher, "TOPICS", {"PMC901": "Excluded topic", "PMC100": "Built-in topic"})
+    monkeypatch.setattr(fetcher, "fetch", fake_fetch)
+    monkeypatch.setattr(fetcher, "versions", lambda http, pid: pid)
+    monkeypatch.setattr(fetcher, "authorized_versions", authorized_versions)
+    monkeypatch.setattr(fetcher, "article_file", article_file)
+    monkeypatch.setattr(fetcher, "parse_studies", parse_studies)
+    monkeypatch.setattr(fetcher, "pdf_stats", pdf_stats)
+
+    output = tmp_path / "held-out"
+    assert fetcher.main([
+        "--output", str(output), "--target", "3", "--per-review", "1", "--review-limit", "3",
+        "--id-prefix", "H", "--exclude-dataset", str(excluded_z), "--exclude-dataset", str(excluded_a),
+        "--discover-reviews", "--max-chars", "55000",
+    ]) == 0
+    assert calls == ["built-in", 1, 2]
+    assert downloaded_pdfs == ["PMC404", "PMC501", "PMC601"]
+    rows = runner.read_csv(output / "gold_standard.csv")
+    assert [(row["paper_id"], row["pmcid"], row["source_review_pmcid"]) for row in rows] == [
+        ("H001", "PMC404", "PMC100"), ("H002", "PMC501", "PMC200"), ("H003", "PMC601", "PMC300"),
+    ]
+    assert {path.name for path in (output / "pdfs").iterdir()} == {
+        "PMC404.pdf", "PMC501.pdf", "PMC601.pdf",
+    }
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["id_prefix"] == "H"
+    assert manifest["discover_reviews"] is True
+    assert manifest["max_chars"] == 55_000
+    assert manifest["excluded_datasets"] == [str(excluded_a), str(excluded_z)]
+    assert manifest["excluded_review_pmcids"] == ["PMC901", "PMC902"]
+    assert manifest["excluded_paper_pmcids"] == ["PMC400", "PMC800", "PMC802"]
+    assert manifest["review_limit"] == manifest["reviews_scanned"] == manifest["target_papers"] == 3
+    assert manifest["per_review_limit"] == 1
+    assert [review["pmcid"] for review in manifest["reviews"]] == ["PMC100", "PMC200", "PMC300"]
+    assert [review["topic"] for review in manifest["reviews"]] == [
+        "Built-in topic", "A new clinical topic", "Second intervention review",
+    ]
+    assert [trial["status"] for trial in manifest["reviews"][0]["trials"]] == [
+        "duplicate_trial_paper", "duplicate_trial_paper", "duplicate_trial_paper",
+        "duplicate_trial_paper", "accepted",
+    ]
+
+
+@pytest.mark.usefixtures("block_benchmark_http")
+def test_benchmark_review_discovery_has_a_page_limit(monkeypatch):
+    pages = []
+
+    def works(http, filter_value, fields, **params):
+        pages.append(params["page"])
+        return [{"display_name": "Review protocol", "ids": {"pmcid": "PMC123"}}]
+
+    monkeypatch.setattr(fetcher, "works", works)
+    assert list(fetcher.discovered_review_candidates(None, set())) == []
+    assert pages == [1, 2, 3, 4, 5]
+
+
+@pytest.mark.usefixtures("block_benchmark_http")
+def test_benchmark_review_limit_stops_before_discovery(tmp_path, monkeypatch):
+    work = {"id": "W100", "display_name": "Built-in intervention review", "doi": None}
+    monkeypatch.setattr(fetcher, "review_candidates",
+                        lambda http, excluded: [("PMC100", "Built-in topic", work)])
+
+    def collect_review(http, source, *args, **kwargs):
+        source.update(parsed=True, status="processed")
+
+    monkeypatch.setattr(fetcher, "collect_review", collect_review)
+    assert fetcher.main(["--output", str(tmp_path), "--review-limit", "1", "--discover-reviews"]) == 2
+    manifest = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["reviews_scanned"] == 1
+    assert manifest["status"] == "insufficient_samples"
+
+
+def test_benchmark_pdf_limit_counts_full_text_after_reference_removal(monkeypatch):
+    with pymupdf.open() as document:
+        page = document.new_page()
+        for line in range(48):
+            page.insert_text((40, 40 + 15 * line), DESIGN, fontsize=9)
+            page.insert_text((310, 40 + 15 * line), DESIGN, fontsize=9)
+        payload = document.tobytes()
+
+    body = f"## Introduction\n\n{(DESIGN + ' ') * 100}".rstrip()
+    references = f"\n\n## 5. References\n\n{(DESIGN + ' ') * 10_000}"
+    markdown = body + references
+    monkeypatch.setattr(fetcher.pymupdf4llm, "to_markdown", lambda *args, **kwargs: markdown)
+    body_chars, pages = fetcher.pdf_stats(payload, max_chars=len(body))
+    assert 5000 <= body_chars < len(references)
+    assert pages == 1
+    with pytest.raises(ValueError, match="text after reference removal exceeds"):
+        fetcher.pdf_stats(payload, max_chars=len(body) - 1)
+
+    markdown = f"{(POPULATION + ' ') * 1600}\n\n{body}{references}"
+    assert len(runner.strip_reference_text(markdown)) > 100_000
+    with pytest.raises(ValueError, match="text after reference removal exceeds 100000"):
+        fetcher.pdf_stats(payload)

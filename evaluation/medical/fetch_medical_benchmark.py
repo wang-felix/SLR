@@ -1,12 +1,19 @@
 """Build the bounded Cochrane clinical-trial extraction benchmark."""
 
+import argparse
 import csv
 import hashlib
 import json
 import re
+import sys
 import unicodedata
+from itertools import chain
 from pathlib import Path
+from textwrap import shorten
 from urllib.parse import parse_qs, urlsplit
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import pymupdf
 import pymupdf4llm
@@ -14,6 +21,8 @@ import requests
 from lxml import etree
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+
+from evaluation.medical.run_medical_eval import LIMIT, strip_reference_text
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,6 +50,7 @@ TOPICS = {
 TARGET = 20
 REVIEW_LIMIT = 8
 PER_REVIEW = 8
+DISCOVERY_PAGES = 5
 FIELD_NAMES = {
     "methods": "gold_study_design",
     "participants": "gold_population_and_sample_size",
@@ -67,6 +77,10 @@ END = re.compile(r"^(?:\d+(?:\.\d+)*[.)]?\s+)?(?:references(?: and notes)?|"
 S3_VERSION = re.compile(r"^(PMC\d+\.(\d+))/\1\.(xml|pdf|json)$")
 ERRORS = (requests.RequestException, etree.XMLSyntaxError, ValueError, KeyError,
           OSError, RuntimeError)
+
+
+class DuplicateTrialPaper(ValueError):
+    pass
 
 
 def session():
@@ -96,12 +110,13 @@ def atomic_write(path, data):
 
 
 def pmcid(value):
-    match = re.search(r"(?:^|/)(?:PMC)?(\d+)/?$", value or "", re.I)
+    match = re.search(r"(?:^|/)(?:PMC)?(\d+)/?$", (value or "").strip(), re.I)
     return f"PMC{match[1]}" if match else ""
 
 
 def doi(value):
-    return re.sub(r"^https?://(?:dx\.)?doi\.org/", "", value or "", flags=re.I).strip().casefold()
+    return re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)", "", (value or "").strip(),
+                  flags=re.I).strip().casefold()
 
 
 def pmid(value):
@@ -114,11 +129,30 @@ def works(http, filter_value, fields, **params):
     }).json()["results"]
 
 
-def review_candidates(http):
-    ids = "|".join(pid.removeprefix("PMC") for pid in TOPICS)
+def review_candidates(http, excluded_reviews=()):
+    topics = {pid: topic for pid, topic in TOPICS.items() if pid not in excluded_reviews}
+    if not topics:
+        return []
+    ids = "|".join(pid.removeprefix("PMC") for pid in topics)
     results = works(http, f"{REVIEW_FILTER},pmcid:{ids}", "id,ids,doi,display_name")
     by_id = {pmcid(work["ids"].get("pmcid")): work for work in results}
-    return [(pid, topic, by_id.get(pid)) for pid, topic in TOPICS.items()]
+    return [(pid, topic, by_id.get(pid)) for pid, topic in topics.items()]
+
+
+def discovered_review_candidates(http, seen_reviews):
+    fields = "id,ids,doi,display_name,primary_topic"
+    for page in range(1, DISCOVERY_PAGES + 1):
+        results = works(http, REVIEW_FILTER, fields, sort="publication_year:desc", page=page)
+        if not results:
+            break
+        for work in results:
+            pid = pmcid((work.get("ids") or {}).get("pmcid"))
+            title = work.get("display_name") or ""
+            if (not pid or pid in seen_reviews or not title
+                    or re.search(r"\bprotocols?\b", title, re.I)):
+                continue
+            topic = (work.get("primary_topic") or {}).get("display_name") or shorten(title, 80)
+            yield pid, topic, work
 
 
 def versions(http, pid):
@@ -301,7 +335,7 @@ def resolve_trial(ref, index):
     return next(iter(matches)) if len(matches) == 1 else ""
 
 
-def pdf_stats(payload):
+def pdf_stats(payload, max_chars=LIMIT):
     if not payload.startswith(b"%PDF-"):
         raise ValueError("file does not have a PDF header")
     with pymupdf.open(stream=payload, filetype="pdf") as document:
@@ -312,6 +346,9 @@ def pdf_stats(payload):
         if sum(sum(char.isalpha() for char in page) for page in native) < 3000:
             raise ValueError("insufficient native text")
         markdown = pymupdf4llm.to_markdown(document, use_ocr=False, show_progress=False)
+    full_chars = len(strip_reference_text(markdown))
+    if full_chars > max_chars:
+        raise ValueError(f"text after reference removal exceeds {max_chars} characters: {full_chars}")
     lines = markdown.splitlines()
     headings = [line.strip().strip("#* _").strip() for line in lines]
     start = next((idx for idx, heading in enumerate(headings) if START.fullmatch(heading)), None)
@@ -328,34 +365,38 @@ def pdf_stats(payload):
     return len(body), pages
 
 
-def collect_pdf(http, pid, ref):
+def collect_pdf(http, pid, ref, max_chars=LIMIT, *, used_dois=()):
     errors = []
     for version, keys, meta in authorized_versions(http, versions(http, pid), "pdf"):
         if pmcid(meta.get("pmcid")) != pid:
             continue
-        if ref["doi"] and meta.get("doi") and doi(meta["doi"]) != ref["doi"]:
+        metadata_doi = doi(meta.get("doi"))
+        if ref["doi"] and metadata_doi and metadata_doi != ref["doi"]:
             continue
         if ref["pmid"] and meta.get("pmid") and str(meta["pmid"]) != ref["pmid"]:
             continue
-        if not (ref["doi"] and doi(meta.get("doi")) == ref["doi"]
+        if not (ref["doi"] and metadata_doi == ref["doi"]
                 or ref["pmid"] and str(meta.get("pmid")) == ref["pmid"]):
             continue
+        if metadata_doi and metadata_doi in used_dois:
+            raise DuplicateTrialPaper(metadata_doi)
         try:
             payload = article_file(http, keys, meta, "pdf")
-            chars, pages = pdf_stats(payload)
+            chars, pages = pdf_stats(payload, max_chars)
         except ERRORS as exc:
             errors.append(f"{version}: {exc}")
             continue
         return payload, {
             "pdf_chars": chars, "pdf_pages": pages, "license": meta["license_code"],
-            "doi": doi(meta.get("doi")) or ref["doi"], "pdf_version": version,
+            "doi": metadata_doi or ref["doi"], "pdf_version": version,
             "pdf_url": BUCKET + keys["pdf"], "pdf_metadata_url": BUCKET + keys["json"],
             "pdf_sha256": hashlib.sha256(payload).hexdigest(),
         }
     raise ValueError(" | ".join(errors) or "no authorized PDF with matching trial identity")
 
 
-def collect_review(http, source, papers, used, used_dois):
+def collect_review(http, source, papers, used, used_dois, *, output=OUTPUT,
+                   target=TARGET, per_review=PER_REVIEW, id_prefix="P", max_chars=LIMIT):
     licensed = authorized_versions(http, versions(http, source["pmcid"]), "xml")
     for version, keys, meta in licensed:
         xml = article_file(http, keys, meta, "xml")
@@ -365,7 +406,7 @@ def collect_review(http, source, papers, used, used_dois):
         source.update(xml_url=BUCKET + keys["xml"], review_license=meta["license_code"],
                       tables=count, randomized_complete_tables=len(studies), parsed=True,
                       xml_sha256=hashlib.sha256(xml).hexdigest(), trials=[])
-        atomic_write(OUTPUT / "cache" / f'{source["pmcid"]}.{version}.xml', xml)
+        atomic_write(output / "cache" / f'{source["pmcid"]}.{version}.xml', xml)
         break
     else:
         source["status"] = "no_authorized_included_studies_xml"
@@ -374,7 +415,7 @@ def collect_review(http, source, papers, used, used_dois):
         study["primary"] = primary_refs(study)
     trial_index = map_trials(http, [ref for study in studies for ref in study["primary"]])
     for study in studies:
-        if source["accepted"] >= PER_REVIEW or len(papers) >= TARGET:
+        if source["accepted"] >= per_review or len(papers) >= target:
             break
         audit = {"study_id": study["study_id"], "table_id": study["table_id"],
                  "references": study["references"]}
@@ -385,27 +426,40 @@ def collect_review(http, source, papers, used, used_dois):
         ref = study["primary"][0]
         pid = resolve_trial(ref, trial_index)
         audit.update(primary=ref, pmcid=pid)
-        if not pid or pid in used or ref["doi"] and ref["doi"] in used_dois:
-            audit["status"] = "no_unambiguous_pmcid" if not pid else "duplicate_trial_paper"
+        if not pid:
+            audit["status"] = "no_unambiguous_pmcid"
+            continue
+        trial_dois = {ref["doi"]} if ref["doi"] else set()
+        if not trial_dois:
+            for work in trial_index.get(("pmid", ref["pmid"]), {}).values():
+                ids = work["ids"]
+                work_doi = doi(ids.get("doi") or work.get("doi"))
+                if work_doi and pmcid(ids.get("pmcid")) == pid:
+                    trial_dois.add(work_doi)
+        if pid in used or trial_dois & used_dois:
+            audit["status"] = "duplicate_trial_paper"
             continue
         try:
-            payload, info = collect_pdf(http, pid, ref)
+            payload, info = collect_pdf(http, pid, ref, max_chars, used_dois=used_dois)
+        except DuplicateTrialPaper as exc:
+            audit.update(status="duplicate_trial_paper", doi=str(exc))
+            continue
         except ERRORS as exc:
             audit.update(status="pdf_rejected", reason=str(exc))
             continue
-        if info["doi"] and info["doi"] in used_dois:
-            audit["status"] = "duplicate_trial_paper"
-            continue
+        if not info["doi"] and len(trial_dois) == 1:
+            info["doi"] = next(iter(trial_dois))
         filename = f"{pid}.pdf"
-        atomic_write(OUTPUT / "pdfs" / filename, payload)
+        atomic_write(output / "pdfs" / filename, payload)
         paper = {
-            "paper_id": f"P{len(papers) + 1:03d}", "pmcid": pid,
+            "paper_id": f"{id_prefix}{len(papers) + 1:03d}", "pmcid": pid,
             "source_review_pmcid": source["pmcid"], "source_review_title": source["title"],
             "study_id": study["study_id"], "pdf_filename": filename,
             **study["gold"], **info,
         }
         papers.append(paper)
         used.add(pid)
+        used_dois.update(trial_dois)
         if info["doi"]:
             used_dois.add(info["doi"])
         source["accepted"] += 1
@@ -414,54 +468,133 @@ def collect_review(http, source, papers, used, used_dois):
     source["status"] = "processed"
 
 
-def write_outputs(sources, papers, result):
+def write_outputs(sources, papers, result, args=None, *, excluded_reviews=(), excluded_papers=()):
+    if args is None:
+        args = argument_parser().parse_args([])
     topics = sorted({s["topic"] for s in sources if s["accepted"]})
     for source in sources:
         trials = source.get("trials", [])
         source["studies_examined"] = len(trials)
         source["pmcid_matches"] = sum(bool(row.get("pmcid")) for row in trials)
     manifest = {
-        "status": result, "target_papers": TARGET, "accepted_papers": len(papers),
-        "review_limit": REVIEW_LIMIT, "per_review_limit": PER_REVIEW,
+        "status": result, "target_papers": args.target, "accepted_papers": len(papers),
+        "review_limit": args.review_limit, "per_review_limit": args.per_review,
+        "id_prefix": args.id_prefix, "discover_reviews": args.discover_reviews,
+        "max_chars": args.max_chars,
+        "excluded_datasets": sorted({str(path) for path in args.exclude_dataset}),
+        "excluded_review_pmcids": sorted(excluded_reviews),
+        "excluded_paper_pmcids": sorted(excluded_papers),
         "reviews_scanned": sum(bool(s.get("parsed")) for s in sources),
         "topics": topics, "openalex_filter": REVIEW_FILTER, "reviews": sources,
         "papers": [{key: val for key, val in row.items() if key not in FIELD_NAMES.values()}
                    for row in papers],
     }
-    csv_path = OUTPUT / "gold_standard.csv"
+    csv_path = args.output / "gold_standard.csv"
     temporary = csv_path.with_suffix(".csv.tmp")
     with temporary.open("w", encoding="utf-8-sig", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=COLUMNS, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(papers)
     temporary.replace(csv_path)
-    atomic_write(OUTPUT / "manifest.json",
+    atomic_write(args.output / "manifest.json",
                  (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode())
     return manifest
 
 
-def main():
+def positive_int(value):
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("must be greater than zero")
+    return number
+
+
+def paper_id_prefix(value):
+    if not re.fullmatch(r"[A-Za-z]+", value):
+        raise argparse.ArgumentTypeError("must contain only English letters")
+    return value
+
+
+def argument_parser():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="Output dataset directory")
+    parser.add_argument("--target", type=positive_int, default=TARGET, help="Target paper count")
+    parser.add_argument("--per-review", type=positive_int, default=PER_REVIEW,
+                        help="Maximum papers accepted per review")
+    parser.add_argument("--review-limit", type=positive_int, default=REVIEW_LIMIT,
+                        help="Maximum reviews with parsed study tables")
+    parser.add_argument("--id-prefix", type=paper_id_prefix, default="P", help="Paper ID prefix")
+    parser.add_argument("--exclude-dataset", type=Path, action="append", default=[],
+                        help="Dataset directory with gold_standard.csv (repeatable)")
+    parser.add_argument("--discover-reviews", action="store_true",
+                        help="Search OpenAlex for more reviews after the built-in list")
+    parser.add_argument("--max-chars", type=positive_int, default=LIMIT,
+                        help="Maximum PDF text length after removing references")
+    return parser
+
+
+def load_exclusions(datasets):
+    reviews, papers, dois = set(), set(), set()
+    fields = {"source_review_pmcid", "pmcid", "doi"}
+    for directory in datasets:
+        path = directory / "gold_standard.csv"
+        if not path.is_file():
+            raise FileNotFoundError(f"Excluded dataset is missing {path}")
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            reader = csv.DictReader(file)
+            if missing := fields.difference(reader.fieldnames or []):
+                raise ValueError(f"{path} is missing columns: {', '.join(sorted(missing))}")
+            for row in reader:
+                if pid := pmcid(row["source_review_pmcid"]):
+                    reviews.add(pid)
+                if pid := pmcid(row["pmcid"]):
+                    papers.add(pid)
+                if trial_doi := doi(row["doi"]):
+                    dois.add(trial_doi)
+    return reviews, papers, dois
+
+
+def main(argv=None):
+    parser = argument_parser()
+    args = parser.parse_args(argv)
+    args.exclude_dataset = [path.resolve() for path in args.exclude_dataset]
+    try:
+        excluded_reviews, excluded_papers, excluded_dois = load_exclusions(args.exclude_dataset)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    if args.output.resolve() in args.exclude_dataset:
+        parser.error("--output must differ from each --exclude-dataset directory")
     for directory in ("pdfs", "cache"):
-        (OUTPUT / directory).mkdir(parents=True, exist_ok=True)
-    sources, papers, used, used_dois = [], [], set(), set()
+        (args.output / directory).mkdir(parents=True, exist_ok=True)
+    sources, papers = [], []
+    used, used_dois = excluded_papers.copy(), excluded_dois.copy()
+    seen_reviews = excluded_reviews.copy()
     with session() as http:
-        for pid, topic, work in review_candidates(http):
-            if len(papers) >= TARGET or sum(bool(s.get("parsed")) for s in sources) >= REVIEW_LIMIT:
-                break
+        candidates = review_candidates(http, excluded_reviews)
+        if args.discover_reviews:
+            candidates = chain(candidates, discovered_review_candidates(http, seen_reviews))
+        for pid, topic, work in candidates:
+            seen_reviews.add(pid)
             source = {"pmcid": pid, "topic": topic, "accepted": 0}
             sources.append(source)
             if not work:
                 source["status"] = "not_returned_by_openalex_license_filter"
                 continue
-            source.update(title=work["display_name"], openalex_id=work["id"], doi=work["doi"])
+            source.update(title=work["display_name"], openalex_id=work["id"], doi=work.get("doi"))
             try:
-                collect_review(http, source, papers, used, used_dois)
+                collect_review(
+                    http, source, papers, used, used_dois, output=args.output, target=args.target,
+                    per_review=args.per_review, id_prefix=args.id_prefix, max_chars=args.max_chars,
+                )
             except ERRORS as exc:
                 source.update(status="source_error", reason=str(exc))
             print(f'{pid}: {source["status"]}, accepted={source["accepted"]}', flush=True)
-    result = "complete" if len(papers) == TARGET else "insufficient_samples"
-    manifest = write_outputs(sources, papers, result)
-    print(f'{result}: {len(papers)}/{TARGET}, {len(manifest["topics"])} topics', flush=True)
+            if len(papers) >= args.target or sum(bool(s.get("parsed")) for s in sources) >= args.review_limit:
+                break
+    result = "complete" if len(papers) == args.target else "insufficient_samples"
+    manifest = write_outputs(
+        sources, papers, result, args, excluded_reviews=excluded_reviews, excluded_papers=excluded_papers,
+    )
+    print(f'{result}: {len(papers)}/{args.target}, {len(manifest["topics"])} topics', flush=True)
     return 0 if result == "complete" else 2
 
 
