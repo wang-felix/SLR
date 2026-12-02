@@ -461,7 +461,7 @@ def test_benchmark_fetcher_builds_independent_holdout(tmp_path, monkeypatch):
             calls.append("built-in")
             return SimpleNamespace(json=lambda: {"results": [builtin]})
         if filter_value == fetcher.REVIEW_FILTER:
-            assert params["sort"] == "publication_year:desc"
+            assert params["sort"] == "cited_by_count:desc"
             assert "primary_topic" in params["select"].split(",")
             assert params["per_page"] == 100
             page = params["page"]

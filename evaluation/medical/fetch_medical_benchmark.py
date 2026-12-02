@@ -142,7 +142,7 @@ def review_candidates(http, excluded_reviews=()):
 def discovered_review_candidates(http, seen_reviews):
     fields = "id,ids,doi,display_name,primary_topic"
     for page in range(1, DISCOVERY_PAGES + 1):
-        results = works(http, REVIEW_FILTER, fields, sort="publication_year:desc", page=page)
+        results = works(http, REVIEW_FILTER, fields, sort="cited_by_count:desc", page=page)
         if not results:
             break
         for work in results:
