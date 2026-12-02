@@ -25,6 +25,7 @@ from datetime import datetime
 import hashlib
 import uuid
 from atomic_files import atomic_output, atomic_write_text, atomic_open
+from extraction_schema import compile_extraction_prompt, extract_field_names, normalize_field_specs
 from llm_interface import LLMManager, LLMCallError
 from spreadsheet_safety import csv_row, literal_workbook
 from url_privacy import redact_url
@@ -318,6 +319,7 @@ class SystematicReviewAutomation:
         stop_event:           threading.Event = None,
         advanced_config:      dict = None,
         include_subfolders:   Optional[bool] = None,
+        extraction_field_specs: Optional[List[Dict[str, str]]] = None,
         **llm_kwargs,
     ):
         self.api_key             = api_key
@@ -397,6 +399,13 @@ class SystematicReviewAutomation:
         }
 
         # Extraction fields define the CSV/Excel columns for extracted data
+        self.extraction_field_specs = []
+        if extraction_field_specs is not None:
+            self.extraction_field_specs = normalize_field_specs(extraction_field_specs, require_include=True)
+            field_names = extract_field_names(self.extraction_field_specs)
+            if extraction_fields is not None and extraction_fields != field_names:
+                raise ValueError("extraction_fields must match extraction_field_specs names in order")
+            extraction_fields = field_names
         self.extraction_fields = extraction_fields or [
             "title", "authors", "publication_year", "study_design",
             "study_objectives", "methodology", "population", "sample_size",
@@ -405,7 +414,14 @@ class SystematicReviewAutomation:
 
         # Prompts
         self.screening_prompt  = screening_prompt  or self._default_screening_prompt()
-        self.extraction_prompt = extraction_prompt or self._default_extraction_prompt()
+        if not self.extraction_field_specs:
+            self.extraction_prompt = extraction_prompt or self._default_extraction_prompt()
+        elif not extraction_prompt:
+            self.extraction_prompt = compile_extraction_prompt(
+                self.extraction_field_specs, screening_criteria=screening_prompt or "",
+            )
+        else:
+            self.extraction_prompt = extraction_prompt
 
         # Create output dir early so logger can write there
         self.output_folder.mkdir(parents=True, exist_ok=True)
@@ -571,11 +587,14 @@ class SystematicReviewAutomation:
         }
 
     def _extraction_prompt_fingerprint_source(self) -> Dict[str, Any]:
-        return {
+        source = {
             'prompt': self.extraction_prompt,
             'quote_then_answer': 'v2' if self.extraction_mode == 'optimized' else False,
             'fields': self.extraction_fields,
         }
+        if self.extraction_field_specs:
+            source['field_specs'] = self.extraction_field_specs
+        return source
 
     def _cache_key_context(
         self,
@@ -1245,6 +1264,7 @@ class SystematicReviewAutomation:
             return None
 
         fields_def: Dict[str, Any] = {}
+        specs_by_name = {spec['name']: spec for spec in self.extraction_field_specs}
         for field_name in self.extraction_fields:
             safe = field_name.lower().replace(" ", "_").replace("-", "_")
             fields_def[f"{safe}_quote"] = (
@@ -1261,18 +1281,18 @@ class SystematicReviewAutomation:
                     ),
                 ),
             )
-            fields_def[safe] = (
-                str,
-                PField(
-                    default="Not reported",
-                    description=(
-                        f"Extracted value for '{field_name}'. "
-                        "Use the evidence fragments to report all supported elements accurately. "
-                        "Do not invent unreported facts. Use 'Not reported' if the source "
-                        "contains no relevant evidence."
-                    ),
-                ),
+            description = (
+                f"Extracted value for '{field_name}'. "
+                "Use the evidence fragments to report all supported elements accurately. "
+                "Do not invent unreported facts. Use 'Not reported' if the source "
+                "contains no relevant evidence."
             )
+            spec = specs_by_name.get(field_name)
+            if spec is not None:
+                description += f"\nInclude: {spec['include']}"
+                if spec['exclude']:
+                    description += f"\nExclude: {spec['exclude']}"
+            fields_def[safe] = (str, PField(default="Not reported", description=description))
         return create_model("DynamicExtractionSchema", **fields_def)
 
     # ── Screening ────────────────────────────────────────────────────────────
