@@ -369,8 +369,8 @@ def check_excerpt_with_pages(pdf_text, excerpt, pages=None, near=0.8):
     located = _check_prepared_excerpt(prepared, excerpt, near, spans)
     full = _prepare_search_text(pdf_text)
     result = located if full == prepared else _check_prepared_excerpt(full, excerpt, near)
-    verified = {"pass", "pass_fragmented"}
-    if result[0] not in verified or located[0] not in verified:
+    locatable = {"pass", "pass_fragmented", "partial"}
+    if not spans or result[0] not in locatable or located[0] not in locatable:
         return (*result, "")
 
     non_space = [i for i, char in enumerate(prepared) if not char.isspace()]

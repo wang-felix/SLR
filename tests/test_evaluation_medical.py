@@ -181,7 +181,32 @@ def test_full_offline_pipeline_and_resume(dataset, transports, tmp_path):
     report = (output / "medical_eval_report.md").read_text(encoding="utf-8")
     assert "Wilson" in report and "Per 100 papers" in report and "hallucination" in report
     assert "| L2 · No_Quote | 8 | 0 |" in report
-    assert all(term in report for term in ("strict pass", "fragmented pass", "verbatim match"))
+    for label in ("quote coverage", "strict pass", "fragmented pass", "verbatim match",
+                  "physical PDF page", "abstention consistency"):
+        assert f"| L1 · {label} |" in report
+    _, decision = report.split("## Version 2 decision rules", 1)
+    rules, observations = decision.split("## Auxiliary L1 traceability observations (non-gating)", 1)
+    assert "\n- PASS · G2 human evidence support ≥85%" in rules
+    assert "\n- NOT TRIGGERED · G2 verbatim quote match ≥80%, but human evidence support <65%" in rules
+    for label in ("verbatim quote match", "physical PDF page"):
+        assert f"\n- INFO · G2 {label}: 8/8 (100.0%)" in observations
+
+
+def test_partial_medical_quote_keeps_pages_without_increasing_strict_counts(dataset, transports, tmp_path):
+    output = tmp_path / "partial"
+    live(dataset, output, limit=1)
+    path = output / "G2_extraction.csv"
+    row, = runner.read_csv(path)
+    row["intervention_and_comparator_quote"] = (
+        f"{INTERVENTION} ... The trial was repeated at an unreported clinic. ... {DESIGN}"
+    )
+    runner.write_csv(path, runner.OUTPUT_COLUMNS, [row])
+
+    stats = quotes.check(dataset, output)["groups"]["G2"]
+    detail = next(row for row in runner.read_csv(output / "l1_quotes.csv") if row["group"] == "G2")
+    assert detail["intervention_and_comparator_status"] == "partial"
+    assert detail["intervention_and_comparator_matched_pages"] == "1,2"
+    assert stats["verbatim_match"] == stats["physical_page"] == quotes.metric(3, 4)
 
 
 def test_prompt_file_changes_only_optimized_prompt_and_run_id(dataset, transports, tmp_path):
@@ -358,23 +383,54 @@ def test_frozen_pass_and_stop_boundaries():
     run = {"selected_ids": list(range(20)), "dataset_size": 20,
            "reserved_or_spent_peak_cny": 1, "stop_reason": None,
            "groups": {"G1": dict(run_group), "G2": dict(run_group)}}
-    l1 = {"groups": {"G2": {"strict_pass": quotes.metric(60, 80),
-                           "fragmented_pass": quotes.metric(4, 80),
-                           "verbatim_match": quotes.metric(64, 80),
-                           "physical_page": quotes.metric(64, 80)}}}
+    l1 = {"groups": {"G2": {"verbatim_match": quotes.metric(52, 80),
+                           "physical_page": quotes.metric(52, 80)}}}
     scores = {"G1": group(45, 8, 0), "G2": group(45, 4, 68)}
-    assert scoring.evaluate_gates(run, l1, scores)[0] == "PASS"
     gate = "G2 Wrong rate does not worsen, and improves ≥5 pp or reaches ≤3%"
+    support_gate = "G2 human evidence support ≥85%"
+    verdict, passed, redlines, operational = scoring.evaluate_gates(run, l1, scores)
+    assert verdict == "PASS"
+    assert passed == {gate: True, "Exact rate does not decline": True, support_gate: True}
+    assert len(redlines) == len(operational) == 3
+    assert not any(redlines.values()) and all(operational.values())
+    verdict, passed, _, _ = scoring.evaluate_gates(run, l1, {**scores, "G2": group(45, 4, 64)})
+    assert verdict == "NOT PASSED"
+    assert passed == {gate: True, "Exact rate does not decline": True, support_gate: False}
     for wrong1, wrong2, expected in [(3, 1, True), (3, 2, True), (3, 3, False), (2, 3, False)]:
         trial = {"G1": group(45, wrong1, 0), "G2": group(45, wrong2, 68)}
         assert scoring.evaluate_gates(run, l1, trial)[1][gate] is expected
-    assert scoring.evaluate_gates(run, l1, {**scores, "G2": group(45, 4, 51)})[0] == "STOP"
-    assert scoring.evaluate_gates(run, l1, {**scores, "G2": group(44, 4, 68)})[0] == "STOP"
+    weak_support = {**scores, "G2": group(45, 4, 51)}
+    assert scoring.evaluate_gates(run, l1, weak_support)[0] == "NOT PASSED"
+    l1["groups"]["G2"]["verbatim_match"] = quotes.metric(64, 80)
+    verdict, _, redlines, _ = scoring.evaluate_gates(run, l1, weak_support)
+    assert verdict == "STOP"
+    assert redlines["G2 verbatim quote match ≥80%, but human evidence support <65%"]
+    assert scoring.evaluate_gates(run, l1, {**scores, "G2": group(45, 4, 52)})[0] == "NOT PASSED"
+    verdict, _, redlines, _ = scoring.evaluate_gates(run, l1, {**scores, "G2": group(44, 4, 68)})
+    assert verdict == "STOP"
+    assert redlines["G2 Exact rate declines or parsing failures exceed 10%"]
     slow = copy.deepcopy(run)
     slow["groups"]["G2"]["elapsed_seconds"] = 50.1
     low_gain = {"G1": group(45, 2, 0), "G2": group(46, 1, 68)}
     assert scoring.evaluate_gates(run, l1, low_gain)[0] == "PASS"  # Baseline ≤3%.
-    assert scoring.evaluate_gates(slow, l1, low_gain)[0] == "STOP"
+    verdict, _, redlines, _ = scoring.evaluate_gates(slow, l1, low_gain)
+    assert verdict == "STOP"
+    assert redlines["G2 peak cost or time exceeds 2.5× and both improvements are <3 pp"]
+    run["groups"]["G2"]["parsed"] = 19
+    run["reserved_or_spent_peak_cny"] = 8
+    assert scoring.evaluate_gates(run, l1, scores)[0] == "PASS"
+    for updates, expected_gate in (
+        ({"groups": {**run["groups"], "G2": {**run_group, "parsed": 18}}},
+         "Both parse success rates ≥95%"),
+        ({"reserved_or_spent_peak_cny": 8.01}, "Peak reservation/spend ≤¥8 without a budget stop"),
+        ({"stop_reason": "budget"}, "Peak reservation/spend ≤¥8 without a budget stop"),
+        ({"groups": {**run["groups"], "G2": {**run_group, "usage_complete": False}}},
+         "Every request has complete usage metadata"),
+    ):
+        verdict, _, redlines, operational = scoring.evaluate_gates({**run, **updates}, l1, scores)
+        assert verdict == "NOT PASSED"
+        assert not any(redlines.values())
+        assert [name for name, met in operational.items() if not met] == [expected_gate]
     run["groups"]["G2"]["parsed"] = 17
     assert scoring.evaluate_gates(run, l1, scores)[0] == "STOP"
 

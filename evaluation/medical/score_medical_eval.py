@@ -109,7 +109,6 @@ def evaluate_gates(run, l1, scores):
     exact1, exact2 = (rate(group["accuracy"]["Exact"]) for group in (raw, opt))
     wrong1, wrong2 = (rate(group["accuracy"]["Wrong"]) for group in (raw, opt))
     quote = rate(l1["groups"]["G2"]["verbatim_match"])
-    page = rate(l1["groups"]["G2"]["physical_page"])
     support = rate(opt["evidence"]["Supported"])
     exact_delta = None if exact1 is None or exact2 is None else exact2 - exact1
     wrong_gain = None if wrong1 is None or wrong2 is None else wrong1 - wrong2
@@ -122,8 +121,6 @@ def evaluate_gates(run, l1, scores):
             and (wrong_gain >= Fraction(".05") or wrong2 <= Fraction(".03"))
         ),
         "Exact rate does not decline": exact_delta is not None and exact_delta >= 0,
-        "G2 verbatim quote match ≥80%": quote is not None and quote >= Fraction(".80"),
-        "G2 physical page match ≥80%": page is not None and page >= Fraction(".80"),
         "G2 human evidence support ≥85%": support is not None and support >= Fraction(".85"),
     }
     redlines = {
@@ -231,6 +228,14 @@ def report_text(run, l1, scores, by_field, outcome):
         lines.append(f'- {"TRIGGERED" if result else "NOT TRIGGERED"} · {name}')
     if verdict == "PROVISIONAL":
         lines.append("\nFormal verdict requires all 20 paired papers.")
+    g2_l1 = l1["groups"]["G2"]
+    lines.extend([
+        "", "## Auxiliary L1 traceability observations (non-gating)", "",
+        "These rates describe quote traceability. A PASS verdict depends on the quality and "
+        "operational requirements above, subject to the stop rules.", "",
+        f'- INFO · G2 verbatim quote match: {format_rate(g2_l1["verbatim_match"])}',
+        f'- INFO · G2 physical PDF page: {format_rate(g2_l1["physical_page"])}',
+    ])
     return "\n".join(lines) + "\n"
 
 

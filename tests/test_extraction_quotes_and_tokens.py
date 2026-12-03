@@ -293,7 +293,8 @@ def test_pdf_conversion_only_passes_supported_keywords(monkeypatch, build, tmp_p
     ('"Sentence one." ... "Sentence two."', "pass", "1,2"),
     ("\u201cSentence one.\u201d ... \u201cSentence two.\u201d", "pass", "1,2"),
     ('"Sentence one."', "pass", "3"),
-    ('"Sentence two." ... "This sentence was invented."', "partial", ""),
+    ('"Sentence two." ... "This sentence was invented."', "partial", "2"),
+    ('"Sentence one." ... "This sentence was invented."', "partial", "3"),
     ('"This entire sentence was invented."', "fail", ""),
     ('"Sentence two." ... "fabricated"', "fail", ""),
 ])
@@ -315,7 +316,8 @@ def test_quote_verification_retries_outer_double_quotes_only_after_failure(build
 
 
 @pytest.mark.parametrize("skip_pages", [0, 1])
-def test_quote_pages_from_real_pdf_survive_model_cache(build, tmp_path, skip_pages):
+@pytest.mark.parametrize("status", ["pass", "partial"])
+def test_quote_pages_from_real_pdf_survive_model_cache(build, tmp_path, skip_pages, status):
     import pymupdf
 
     auto, manager = build(skip_pages=skip_pages)
@@ -330,6 +332,8 @@ def test_quote_pages_from_real_pdf_survive_model_cache(build, tmp_path, skip_pag
         document.save(path)
 
     quote = first.replace("'", "\u2019") + " ... " + second
+    if status == "partial":
+        quote += " ... The study included a fabricated third measurement."
     manager.chat_completion_structured.return_value = (SimpleNamespace(model_dump=lambda: {
         "study_design": "A repeat measurement",
         "study_design_quote": quote,
@@ -344,7 +348,7 @@ def test_quote_pages_from_real_pdf_survive_model_cache(build, tmp_path, skip_pag
     cached = auto.extract_data(text, path.name)
     pages = f"{skip_pages + 1},{skip_pages + 2}"
     assert fresh.evidence_grounding == cached.evidence_grounding == {
-        "Study Design": {"status": "pass", "matched_pages": pages},
+        "Study Design": {"status": status, "matched_pages": pages},
     }
     assert cached.fields == fresh.fields
     assert set(fresh.fields) == {"Study Design", "Study Design_quote", "study_design", "study_design_quote"}
@@ -366,14 +370,20 @@ def test_quote_pages_from_real_pdf_survive_model_cache(build, tmp_path, skip_pag
         assert reader.fieldnames[4:7] == ["Study Design_quote", "Study Design_page", "Study Design_quote_status"]
         row = next(reader)
         assert row["Study Design_page"] == pages
-        assert row["Study Design_quote_status"] == "pass"
-    workbook = load_workbook(auto.extraction_excel, read_only=True)
+        assert row["Study Design_quote_status"] == status
+    workbook = load_workbook(auto.extraction_excel)
     try:
         headers, row = workbook.active.values
         assert headers[4:7] == ("Study Design Quote", "Study Design Page", "Study Design Quote Status")
-        assert row[4:7] == (quote, pages, "pass")
+        assert row[4:7] == (quote, pages, status)
+        if status == "partial":
+            style = workbook.active["G2"].fill
+            assert style.patternType == "solid" and style.fgColor.rgb.endswith("FFEB9C")
     finally:
         workbook.close()
+    summary = auto._generate_summary()["evidence_grounding"]
+    assert summary["physical_page_located_fields"] == int(status == "pass")
+    assert summary["unverified_fields"] == int(status == "partial")
 
 
 @pytest.mark.parametrize(("quote", "status"), [

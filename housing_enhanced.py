@@ -2263,7 +2263,10 @@ class SystematicReviewAutomation:
                 'verified_fields': strict + fragmented,
                 'strict_pass_fields': strict,
                 'fragmented_pass_fields': fragmented,
-                'physical_page_located_fields': sum(bool(record['matched_pages']) for record in grounded),
+                'physical_page_located_fields': sum(
+                    record['status'] in {'pass', 'pass_fragmented'} and bool(record['matched_pages'])
+                    for record in grounded
+                ),
                 'unverified_fields': sum(record['status'] in _UNVERIFIED_QUOTE_STATUSES for record in grounded),
             }
 

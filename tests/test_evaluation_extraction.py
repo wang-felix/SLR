@@ -209,7 +209,7 @@ def test_excerpt_checker_distinguishes_locations_and_checks_only_the_quote(tmp_p
         (["Unrelated page.", "The ceramic coating remained intact after the test."],
          "The ceramic coating remained intact after the tests.", "pass", "2"),
         (["The ceramic coating."], "A sentence about an unrelated process.", "fail", ""),
-        (["The ceramic coating."], "The ceramic coating.; An unrelated process was used.", "partial", ""),
+        (["The ceramic coating."], "The ceramic coating.; An unrelated process was used.", "partial", "1"),
         (["The ceramic coating."], "这是一句只出现在译文里的完全不同的话", "language_mismatch", ""),
         (["The ceramic coating."], "", "no_excerpt", ""),
         (["The ceramic coating."], "short", "too_short", ""),
@@ -230,6 +230,17 @@ def test_excerpt_keeps_whole_text_unicode_normalization_at_page_boundary():
     quote = "The article used the symbol Å to measure the film."
     assert utils.check_excerpt(text, quote, near=1) == ("pass", 1, 1, "")
     assert utils.check_excerpt_with_pages(text, quote, pages, near=1) == ("pass", 1, 1, "", "")
+
+
+def test_partial_excerpt_maps_only_the_pages_of_matching_segments():
+    first = "The surface was coated with alumina."
+    last = "The immersion time was six hours."
+    absent = "The specimen was dried in a vacuum chamber."
+    pages = [(2, first), (3, "Figure 1 shows the apparatus."), (4, last)]
+    text = "\n".join(content for _, content in pages)
+    result = utils.check_excerpt_with_pages(text, f"{last} ... {absent} ... {first}", pages, near=1)
+    assert result[:3] == ("partial", 3, 2)
+    assert result[4] == "2,4"
 
 
 @pytest.mark.parametrize("across_pages", [False, True])
