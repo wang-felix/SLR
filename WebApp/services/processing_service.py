@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
+import extraction_schema
 import workspace_store
 from WebApp.services import job_guard, runtime_state, upload_service, workspace_service
 from workspace_store import WORKSPACE_PDF_TOKEN
@@ -71,6 +72,14 @@ def build_automation_config(
 
     if payload.get("base_url"):
         config["base_url"] = payload["base_url"]
+
+    if "extraction_field_specs" in payload:
+        raw_specs = payload["extraction_field_specs"]
+        if not isinstance(raw_specs, list):
+            raise ValueError("Extraction field definitions must be a list.")
+        specs = extraction_schema.normalize_field_specs(raw_specs, require_include=True)
+        config["extraction_field_specs"] = specs
+        config["extraction_fields"] = extraction_schema.extract_field_names(specs)
 
     advanced = payload.get("advanced", {})
     if advanced:
@@ -149,6 +158,7 @@ def screening_records(
 
 def extraction_records(auto, *, display_names: dict) -> list[dict]:
     records = []
+    configured_fields = getattr(auto, "extraction_fields", None)
     for result in getattr(auto, "extraction_results", []):
         if hasattr(result, "__dataclass_fields__"):
             record = {
@@ -157,13 +167,27 @@ def extraction_records(auto, *, display_names: dict) -> list[dict]:
                 "processing_time": round(result.processing_time, 2),
                 "api_tokens_used": result.api_tokens_used,
             }
+            grounding = getattr(result, "evidence_grounding", None)
         else:
             record = dict(result)
+            grounding = record.get("evidence_grounding")
             if "processing_time" in record:
                 record["processing_time"] = round(record["processing_time"], 2)
         filename = record.get("filename", "")
         record["server_filename"] = filename
         record["display_filename"] = display_names.get(filename, filename)
+        fields = record.get("fields") or {}
+        record["field_order"] = list(configured_fields) if configured_fields else [
+            name for name in fields if not (name.endswith("_quote") and name[:-6] in fields)
+        ]
+        record["evidence_grounding"] = {
+            name: {
+                "status": str(evidence.get("status") or ""),
+                "matched_pages": str(evidence.get("matched_pages") or ""),
+            }
+            for name, evidence in (grounding.items() if isinstance(grounding, dict) else ())
+            if isinstance(evidence, dict)
+        }
         records.append(record)
     return records
 
@@ -633,15 +657,21 @@ def start_processing(
         if error:
             return error
 
+        try:
+            config = build_automation_config(
+                payload,
+                pdf_folder_path=processing_input.pdf_folder_path,
+                output_folder=processing_input.output_folder,
+                include_subfolders=processing_input.include_subfolders,
+                stop_event=state.stop_event,
+                workspace_paths=processing_input.workspace_paths if workspace_handle else None,
+            )
+        except ValueError:
+            return ProcessingStartResult({
+                "error": "Confirmed field definitions must be a non-empty list with unique names and an Include definition for every field.",
+            }, 400)
+
         reset_processing_state(state)
-        config = build_automation_config(
-            payload,
-            pdf_folder_path=processing_input.pdf_folder_path,
-            output_folder=processing_input.output_folder,
-            include_subfolders=processing_input.include_subfolders,
-            stop_event=state.stop_event,
-            workspace_paths=processing_input.workspace_paths if workspace_handle else None,
-        )
 
         try:
             auto = automation_cls(**config)

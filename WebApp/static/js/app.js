@@ -38,6 +38,10 @@ reviewSummary: null,
     refTotal: 0,
     refFilteredTotal: 0,
     recentWorkspaces: [],
+    fieldSpecs: [],
+    fieldSpecsConfirmed: false,
+    fieldSpecsRevision: 0,
+    extractionResults: [],
   };
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -45,6 +49,28 @@ reviewSummary: null,
   // ═══════════════════════════════════════════════════════════════════════
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => document.querySelectorAll(sel);
+
+  function t(key, fallback, vars) {
+    if (globalThis.SLR_I18N) return globalThis.SLR_I18N.t(key, fallback, vars);
+    return fallback.replace(/\{(\w+)\}/g, (match, name) => vars && Object.hasOwn(vars, name) ? String(vars[name]) : match);
+  }
+
+  function translationVars(vars) {
+    return vars ? `data-i18n-vars="${escHtml(JSON.stringify(vars))}"` : "";
+  }
+
+  function localized(key, fallback, vars) {
+    return `<span data-i18n="${key}"${vars ? ` ${translationVars(vars)}` : ""}>${escHtml(t(key, fallback, vars))}</span>`;
+  }
+
+  function setLocalizedText(el, key, fallback, vars) {
+    if (el.dataset) {
+      el.dataset.i18n = key;
+      if (vars) el.dataset.i18nVars = JSON.stringify(vars);
+      else delete el.dataset.i18nVars;
+    }
+    el.textContent = t(key, fallback, vars);
+  }
 
   function showToast(message, type = "info") {
     const container = $("#toastContainer");
@@ -67,16 +93,20 @@ reviewSummary: null,
     }, 4000);
   }
 
-  function setButtonLoading(btn, isLoading, originalText = "") {
+  function setButtonLoading(btn, isLoading, key = "loading", fallback = "Loading...") {
     if (!btn) return;
     if (isLoading) {
-      btn.dataset.originalText = btn.innerHTML;
+      if (!btn.dataset.i18nBusy) btn.dataset.originalText = btn.innerHTML;
+      btn.dataset.i18nBusy = "true";
       btn.disabled = true;
-      btn.innerHTML = `<span class="spinner"></span> ${originalText || "Loading..."}`;
+      btn.innerHTML = `<span class="spinner"></span> ${localized(key, fallback)}`;
     } else {
       btn.disabled = false;
-      if (btn.dataset.originalText) {
+      if (btn.dataset.i18nBusy) {
         btn.innerHTML = btn.dataset.originalText;
+        delete btn.dataset.originalText;
+        delete btn.dataset.i18nBusy;
+        globalThis.SLR_I18N?.applyTranslations(btn);
       }
     }
   }
@@ -102,29 +132,33 @@ reviewSummary: null,
     return Number(n).toLocaleString();
   }
 
+  const REVIEW_STATUS_LABELS = {
+    pending: ["pending", "Pending"],
+    suggested: ["suggested", "Suggested"],
+    included: ["included", "Included"],
+    excluded: ["excluded", "Excluded"],
+    maybe: ["maybe", "Maybe"],
+    failed: ["failed", "Failed"],
+  };
+
   function statusLabel(value) {
-    const labels = {
-      pending: "Pending",
-      suggested: "Suggested",
-      included: "Included",
-      excluded: "Excluded",
-      maybe: "Maybe",
-      failed: "Failed",
-    };
-    return labels[value] || value || "All statuses";
+    if (Object.hasOwn(REVIEW_STATUS_LABELS, value)) return t(...REVIEW_STATUS_LABELS[value]);
+    return value || t("allStatuses", "All statuses");
   }
 
   function stageLabel(stage) {
-    return stage === "full_text" ? "Full text" : "Title/abstract";
+    return stage === "full_text" ? t("fullText", "Full text") : t("titleAbstract", "Title/abstract");
   }
 
+  const ORIGIN_LABELS = {
+    imported_reference: ["importedReferences", "Imported references"],
+    pdf_only: ["pdfOnly", "PDF-only records"],
+    manual: ["manualRecords", "Manual records"],
+  };
+
   function originLabel(origin) {
-    const labels = {
-      imported_reference: "Imported references",
-      pdf_only: "PDF-only records",
-      manual: "Manual records",
-    };
-    return labels[origin] || origin || "All origins";
+    if (Object.hasOwn(ORIGIN_LABELS, origin)) return t(...ORIGIN_LABELS[origin]);
+    return origin || t("allOrigins", "All origins");
   }
 
   function decisionClass(decision) {
@@ -137,9 +171,27 @@ reviewSummary: null,
     return "";
   }
 
+  const DECISION_LABELS = {
+    "Likely Include": ["likelyInclude", "Likely Include"],
+    "Likely Exclude": ["likelyExclude", "Likely Exclude"],
+    "Flag for Review": ["flagReview", "Flag for Review"],
+    "Flag for Human Review": ["flagHuman", "Flag for Human Review"],
+    "Error": ["error", "Error"],
+    "Include": ["includeAction", "Include"],
+    "Exclude": ["excludeAction", "Exclude"],
+    "Maybe": ["maybe", "Maybe"],
+    "include": ["includeDecision", "include"],
+    "exclude": ["excludeDecision", "exclude"],
+    "maybe": ["maybeDecision", "maybe"],
+    "failed": ["failedDecision", "failed"],
+    "included": ["includedDecision", "included"],
+    "excluded": ["excludedDecision", "excluded"],
+  };
+
   function decisionBadge(decision) {
     const cls = decisionClass(decision);
-    return `<span class="decision-badge ${cls}">${escHtml(decision || "—")}</span>`;
+    const label = Object.hasOwn(DECISION_LABELS, decision) ? localized(...DECISION_LABELS[decision]) : escHtml(decision || "—");
+    return `<span class="decision-badge ${cls}">${label}</span>`;
   }
 
   function escHtml(s) {
@@ -148,11 +200,11 @@ reviewSummary: null,
     return d.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
-  function logLine(msg) {
+  function logLine(key, fallback, vars) {
     const log = $("#processLog");
     if (!log) return;
-    const t = new Date().toLocaleTimeString();
-    log.innerHTML += `<div class="log-line"><span class="log-time">${t}</span>${escHtml(msg)}</div>`;
+    const time = new Date().toLocaleTimeString();
+    log.innerHTML += `<div class="log-line"><span class="log-time">${time}</span>${localized(key, fallback, vars)}</div>`;
     log.scrollTop = log.scrollHeight;
   }
 
@@ -161,7 +213,9 @@ reviewSummary: null,
   // ═══════════════════════════════════════════════════════════════════════
 function updateWorkspaceUI(payload) {
     const isOpen = !!(payload && payload.is_open && payload.workspace);
+    const previousWorkspaceId = S.workspace?.workspace_id;
     S.workspace = isOpen ? payload.workspace : null;
+    if (previousWorkspaceId !== S.workspace?.workspace_id) renderExtractionResults([]);
 
     const nameEl = $("#workspaceName");
     const metaEl = $("#workspaceMeta");
@@ -171,10 +225,10 @@ function updateWorkspaceUI(payload) {
     if (!nameEl || !metaEl || !closeBtn) return;
 
     if (!isOpen) {
-      if (modeEl) modeEl.textContent = "Legacy Mode - one-off run";
-      nameEl.textContent = "No workspace open";
-      metaEl.textContent = "Not saved as a persistent review project";
-      if (titleEl) titleEl.textContent = "Review title: not saved";
+      if (modeEl) setLocalizedText(modeEl, "legacyModeActive", "Legacy Mode - one-off run");
+      setLocalizedText(nameEl, "noWorkspace", "No workspace open");
+      setLocalizedText(metaEl, "legacyModeActiveNote", "Not saved as a persistent review project");
+      if (titleEl) setLocalizedText(titleEl, "noReviewTitle", "Review title: not saved");
       closeBtn.disabled = true;
       const reviewCard = $("#workspaceReviewCard");
       if (reviewCard) reviewCard.style.display = "none";
@@ -189,10 +243,18 @@ function updateWorkspaceUI(payload) {
     }
 
     const counts = payload.workspace.counts || {};
-    if (modeEl) modeEl.textContent = "Workspace Mode - saved locally";
-    nameEl.textContent = payload.workspace.name || "Workspace";
-    metaEl.textContent = `Saved locally on this computer | ${formatNumber(counts.active_unique_records || counts.records || 0)} active records | ${formatNumber(counts.pdfs || 0)} PDFs`;
-    if (titleEl) titleEl.textContent = `Review title: ${payload.workspace.review_title || payload.workspace.name || "Workspace"}`;
+    if (modeEl) setLocalizedText(modeEl, "workspaceModeActive", "Workspace Mode - saved locally");
+    if (payload.workspace.name) setLocalizedText(nameEl, "", payload.workspace.name);
+    else setLocalizedText(nameEl, "workspace", "Workspace");
+    setLocalizedText(metaEl, "workspaceCounts", "Saved locally on this computer | {records} active records | {pdfs} PDFs", {
+      records: formatNumber(counts.active_unique_records || counts.records || 0),
+      pdfs: formatNumber(counts.pdfs || 0),
+    });
+    if (titleEl) {
+      const title = payload.workspace.review_title || payload.workspace.name;
+      if (title) setLocalizedText(titleEl, "workspaceReviewTitle", "Review title: {title}", { title });
+      else setLocalizedText(titleEl, "untitledWorkspaceTitle", "Review title: Workspace");
+    }
     closeBtn.disabled = false;
     S.pdfFolder = payload.workspace.pdf_folder || "workspace:pdfs";
     const onboarding = $("#workspaceOnboarding");
@@ -228,20 +290,20 @@ function updateWorkspaceUI(payload) {
     const activeImported = activeOrigins.imported_reference ?? origins.imported_reference ?? 0;
     const duplicateRecords = counts.duplicate_records ?? counts.duplicate_source_records ?? 0;
     const items = [
-      ["Workspace", "Created/opened"],
-      ["Sources imported", counts.sources || 0],
-      ["Parsed reference rows", rawImported],
-      ["Active unique imported refs", activeImported],
-      ["Duplicate records hidden", duplicateRecords],
-      ["PDF-only records", activeOrigins.pdf_only || 0],
-      ["Manual records", activeOrigins.manual || 0],
-      ["Total workspace records", counts.records || 0],
-      ["PDFs uploaded", counts.pdfs || 0],
-      ["Review items", counts.review_items || 0],
-      ["AI suggestions", aiCount],
-      ["Human decisions", humanCount],
-      ["Pending review items", statusCounts.pending || 0],
-      ["Included / Excluded / Maybe", `${formatNumber(statusCounts.included || 0)} / ${formatNumber(statusCounts.excluded || 0)} / ${formatNumber(statusCounts.maybe || 0)}`],
+      [t("workspace", "Workspace"), t("workspaceOpenedState", "Created/opened")],
+      [t("sourcesImported", "Sources imported"), counts.sources || 0],
+      [t("parsedRows", "Parsed reference rows"), rawImported],
+      [t("activeImported", "Active unique imported refs"), activeImported],
+      [t("duplicatesHidden", "Duplicate records hidden"), duplicateRecords],
+      [t("pdfOnly", "PDF-only records"), activeOrigins.pdf_only || 0],
+      [t("manualRecords", "Manual records"), activeOrigins.manual || 0],
+      [t("totalWorkspaceRecords", "Total workspace records"), counts.records || 0],
+      [t("pdfsUploaded", "PDFs uploaded"), counts.pdfs || 0],
+      [t("reviewItems", "Review items"), counts.review_items || 0],
+      [t("aiSuggestions", "AI suggestions"), aiCount],
+      [t("humanDecisions", "Human decisions"), humanCount],
+      [t("pendingItems", "Pending review items"), statusCounts.pending || 0],
+      [t("progressDecisions", "Included / Excluded / Maybe"), `${formatNumber(statusCounts.included || 0)} / ${formatNumber(statusCounts.excluded || 0)} / ${formatNumber(statusCounts.maybe || 0)}`],
     ];
 
     grid.innerHTML = items.map(([label, value]) => `
@@ -252,10 +314,10 @@ function updateWorkspaceUI(payload) {
     `).join("");
     if (empty) {
       const messages = [];
-      if (!rawImported) messages.push("No references imported yet.");
-      if (!(counts.pdfs || 0)) messages.push("No PDFs uploaded yet.");
-      if (!aiCount) messages.push("No AI suggestions yet. Run screening to generate suggestions.");
-      if (!humanCount) messages.push("No human decisions yet. Review suggested items to finalize decisions.");
+      if (!rawImported) messages.push(t("noReferencesYet", "No references imported yet."));
+      if (!(counts.pdfs || 0)) messages.push(t("noPdfsYet", "No PDFs uploaded yet."));
+      if (!aiCount) messages.push(t("noSuggestionsYet", "No AI suggestions yet. Run screening to generate suggestions."));
+      if (!humanCount) messages.push(t("noHumanDecisionsYet", "No human decisions yet. Review suggested items to finalize decisions."));
       empty.innerHTML = messages.map((message) => `<span>${escHtml(message)}</span>`).join("");
     }
     panel.style.display = "block";
@@ -263,7 +325,7 @@ function updateWorkspaceUI(payload) {
 
 async function refreshRecentWorkspaces() {
     const select = $("#workspaceRecentSelect");
-    if (select) select.innerHTML = `<option value="">Recent</option>`;
+    if (select) select.innerHTML = `<option value="">${t("recent", "Recent")}</option>`;
     let recent = [];
     try {
       const resp = await api("/api/workspaces/recent");
@@ -271,7 +333,7 @@ async function refreshRecentWorkspaces() {
       recent = data.recent || [];
       S.recentWorkspaces = recent;
       if (select) {
-        select.innerHTML = `<option value="">Recent</option>` + recent.map((item) =>
+        select.innerHTML = `<option value="">${t("recent", "Recent")}</option>` + recent.map((item) =>
           `<option value="${escHtml(item.workspace_id)}">${escHtml(item.name)}</option>`
         ).join("");
       }
@@ -285,34 +347,34 @@ async function refreshRecentWorkspaces() {
     const wrap = $("#recentWorkspaceCards");
     if (!wrap) return;
     if (!recent || !recent.length) {
-      wrap.innerHTML = `<div class="recent-workspace-empty">No recent workspaces on this computer yet. Create a new one above.</div>`;
+      wrap.innerHTML = `<div class="recent-workspace-empty">${localized("noRecentWorkspaces", "No recent workspaces on this computer yet. Create a new one above.")}</div>`;
       return;
     }
     wrap.innerHTML = recent.map((item) => {
-      const title = item.review_title || item.name || "Untitled review";
-      const reviewType = item.review_type ? escHtml(reviewTypeLabel(item.review_type)) : "";
+      const title = item.review_title || item.name;
+      const reviewType = item.review_type ? reviewTypeLabel(item.review_type) : "";
       const opened = item.last_opened_at ? formatDateShort(item.last_opened_at) : "";
       return `
-        <button class="recent-workspace-card" type="button" data-workspace-id="${escHtml(item.workspace_id)}" title="Open this workspace">
-          <span class="recent-workspace-title">${escHtml(title)}</span>
+        <button class="recent-workspace-card" type="button" data-workspace-id="${escHtml(item.workspace_id)}" data-i18n-title="openRecentWorkspace" title="${escHtml(t("openRecentWorkspace", "Open this workspace"))}">
+          <span class="recent-workspace-title">${title ? escHtml(title) : localized("untitledReview", "Untitled review")}</span>
           ${item.review_title && item.name ? `<span class="recent-workspace-name">${escHtml(item.name)}</span>` : ""}
           <span class="recent-workspace-tags">
             ${reviewType ? `<span class="origin-badge">${reviewType}</span>` : ""}
-            <span class="origin-badge">Local only</span>
+            <span class="origin-badge">${localized("localOnly", "Local only")}</span>
           </span>
-          ${opened ? `<span class="recent-workspace-opened">Last opened: ${opened}</span>` : ""}
+          ${opened ? `<span class="recent-workspace-opened">${localized("lastOpened", "Last opened: {date}", { date: opened })}</span>` : ""}
         </button>
       `;
     }).join("");
   }
 
   function reviewTypeLabel(value) {
-    const labels = {
-      systematic_review: "Systematic review",
-      scoping_review: "Scoping review",
-      other: "Other",
-    };
-    return labels[value] || value || "";
+    switch (value) {
+      case "systematic_review": return localized("systematicReview", "Systematic review");
+      case "scoping_review": return localized("scopingReview", "Scoping review");
+      case "other": return localized("otherReview", "Other");
+      default: return escHtml(value);
+    }
   }
 
   function formatDateShort(iso) {
@@ -381,7 +443,7 @@ function initWorkspace() {
         const configureTab = document.querySelector('.stage-tab[data-stage="configure"]');
         if (configureTab) configureTab.click();
         $("#stage-configure")?.scrollIntoView({ behavior: "smooth", block: "start" });
-        showToast("Continuing in Legacy Mode. This is a one-off run, not a persistent review project.", "info");
+        showToast(t("legacyContinueToast", "Continuing in Legacy Mode. This is a one-off run, not a persistent review project."), "info");
       });
     }
 
@@ -412,11 +474,11 @@ function initWorkspace() {
         const path = ($("#workspacePathInput")?.value || "").trim() || undefined;
         const name = ($("#workspaceNameInput")?.value || "").trim() || undefined;
         if (!path && !reviewTitle && !name) {
-          showToast("Enter a review title to create a workspace.", "error");
+          showToast(t("titleRequired", "Enter a review title to create a workspace."), "error");
           $("#reviewTitleInput")?.focus();
           return;
         }
-        setButtonLoading(createBtn, true, "Creating...");
+        setButtonLoading(createBtn, true, "creating", "Creating...");
         try {
           const resp = await api("/api/workspaces/create", {
             method: "POST",
@@ -435,9 +497,9 @@ function initWorkspace() {
           await refreshRecentWorkspaces();
           const configureTab = document.querySelector('.stage-tab[data-stage="configure"]');
           if (configureTab) configureTab.click();
-          showToast("Workspace created.", "success");
+          showToast(t("workspaceCreated", "Workspace created."), "success");
         } catch (e) {
-          showToast("Workspace create failed: " + e.message, "error");
+          showToast(t("workspaceCreateFailure", "Workspace create failed: {message}", { message: e.message }), "error");
         }
         setButtonLoading(createBtn, false);
       });
@@ -447,10 +509,10 @@ function initWorkspace() {
       openBtn.addEventListener("click", async () => {
         const manualPath = ($("#openWorkspacePathInput")?.value || "").trim();
         if (!manualPath) {
-          showToast("Pick a recent workspace above, or enter a folder path in the advanced section.", "error");
+          showToast(t("pickRecentWorkspace", "Pick a recent workspace above, or enter a folder path in the advanced section."), "error");
           return;
         }
-        setButtonLoading(openBtn, true, "Opening...");
+        setButtonLoading(openBtn, true, "opening", "Opening...");
         try {
           const resp = await api("/api/workspaces/open", {
             method: "POST",
@@ -460,7 +522,7 @@ function initWorkspace() {
           if (data.error) throw new Error(data.error);
           await afterWorkspaceOpened(data);
         } catch (e) {
-          showToast("Workspace open failed: " + e.message, "error");
+          showToast(t("workspaceOpenFailure", "Workspace open failed: {message}", { message: e.message }), "error");
         }
         setButtonLoading(openBtn, false);
       });
@@ -468,7 +530,7 @@ function initWorkspace() {
 
     openWorkspaceById = async (workspaceId, card) => {
       if (!workspaceId) return;
-      if (card) setButtonLoading(card, true, "Opening...");
+      if (card) setButtonLoading(card, true, "opening", "Opening...");
       let data = null;
       try {
         const resp = await api("/api/workspaces/open", {
@@ -479,10 +541,10 @@ function initWorkspace() {
         if (data.error) throw new Error(data.error);
         await afterWorkspaceOpened(data);
       } catch (e) {
-        showToast("Workspace open failed: " + e.message, "error");
+        showToast(t("workspaceOpenFailure", "Workspace open failed: {message}", { message: e.message }), "error");
         if (data && data.error && /not found|does not exist/i.test(data.error || "")) {
           // Offer to drop from recent list if it no longer exists
-          readonlyDropRecent(workspaceId, "This workspace no longer exists on this computer.");
+          readonlyDropRecent(workspaceId, t("workspaceMissing", "This workspace no longer exists on this computer."));
         }
       }
       if (card) setButtonLoading(card, false);
@@ -514,15 +576,15 @@ function initWorkspace() {
           if (exportCard) exportCard.style.display = "none";
           renderImportSummary(null);
           $("#parseStats").innerHTML = "";
-          $("#pdfUploadStatus").textContent = "";
+          setLocalizedText($("#pdfUploadStatus"), "", "");
           $("#parseBtn").disabled = true;
           $("#dedupBtn").disabled = true;
           const startScreenBtn = $("#startScreenBtn");
           if (startScreenBtn) startScreenBtn.disabled = true;
           $("#startProcessBtn").disabled = true;
-          showToast("Workspace closed", "info");
+          showToast(t("workspaceClosed", "Workspace closed"), "info");
         } catch (e) {
-          showToast("Workspace close failed: " + e.message, "error");
+          showToast(t("workspaceCloseFailure", "Workspace close failed: {message}", { message: e.message }), "error");
         }
       });
     }
@@ -537,7 +599,7 @@ function initWorkspace() {
     await refreshPdfList();
     await loadReviewQueue();
     await loadWorkspaceExportsSummary();
-    showToast("Workspace opened.", "success");
+    showToast(t("workspaceOpened", "Workspace opened."), "success");
   }
 
   async function readonlyDropRecent(workspaceId, message) {
@@ -559,6 +621,7 @@ function initWorkspace() {
         tab.classList.add("active");
         $$(".stage").forEach((s) => s.classList.remove("active"));
         $(`#stage-${stage}`).classList.add("active");
+        if (stage === "results") loadResults();
       });
     });
   }
@@ -610,7 +673,7 @@ function initWorkspace() {
         badge.className = "custom-model-active-badge";
         hint.insertAdjacentElement("afterend", badge);
       }
-      badge.textContent = `↳ Using: ${custom}`;
+      setLocalizedText(badge, "activeCustomModel", "↳ Using: {model}", { model: custom });
     } else {
       modelSel.classList.remove("model-overridden");
       clearBtn.style.display = "none";
@@ -645,26 +708,32 @@ function initWorkspace() {
       $("#baseUrlInput").value = "";
     }
 
+    const privacyLabels = {
+      local_only: ["localOnly", "Local only"],
+      direct_cloud: ["directCloud", "Direct cloud provider"],
+      router_third_party: ["routerThirdParty", "Router / third party"],
+      custom_endpoint: ["customEndpoint", "Custom endpoint"],
+    };
     const infoHtml = [];
     if (info.privacy_label) {
-      infoHtml.push(`<p class="privacy-label privacy-${info.privacy_level}">${info.privacy_label}</p>`);
+      infoHtml.push(`<p class="privacy-label privacy-${info.privacy_level}">${Object.hasOwn(privacyLabels, info.privacy_level) ? localized(...privacyLabels[info.privacy_level]) : escHtml(info.privacy_label)}</p>`);
     }
     if (info.privacy_note) {
-      infoHtml.push(`<p class="privacy-note">${escHtml(info.privacy_note)}</p>`);
+      infoHtml.push(`<p class="privacy-note">${info.privacy_note === "Paper text is sent through OpenRouter before reaching the selected model provider." ? localized("openRouterPrivacy", "Paper text is sent through OpenRouter before reaching the selected model provider.") : escHtml(info.privacy_note)}</p>`);
     }
     if (info.website && info.website !== "Custom") {
-      infoHtml.push(`<p>Website: <a href="${info.website}" target="_blank" rel="noopener">${info.website}</a></p>`);
+      infoHtml.push(`<p>${localized("providerWebsite", "Website:")} <a href="${info.website}" target="_blank" rel="noopener">${info.website}</a></p>`);
     }
     if (info.requires_api_key === false) {
-      infoHtml.push(`<p style="color:var(--accept)">No API key required.</p>`);
+      infoHtml.push(`<p style="color:var(--accept)">${localized("noApiKey", "No API key required.")}</p>`);
     }
     if (info.free_tier === true) {
-      infoHtml.push(`<p style="color:var(--accept)">Free tier available.</p>`);
+      infoHtml.push(`<p style="color:var(--accept)">${localized("freeTier", "Free tier available.")}</p>`);
     }
     if (info.model_id_guidance && info.model_id_guidance.latest_alias_warning) {
-      infoHtml.push(`<p class="privacy-note">${escHtml(info.model_id_guidance.latest_alias_warning)}</p>`);
+      infoHtml.push(`<p class="privacy-note">${info.model_id_guidance.latest_alias_warning === "Latest aliases are convenient but reduce reproducibility." ? localized("modelAliasWarning", "Latest aliases are convenient but reduce reproducibility.") : escHtml(info.model_id_guidance.latest_alias_warning)}</p>`);
     }
-    $("#providerInfo").innerHTML = infoHtml.join("") || '<p class="info-muted">Select a provider to see details.</p>';
+    $("#providerInfo").innerHTML = infoHtml.join("") || `<p class="info-muted">${localized("providerSelectDetails", "Select a provider to see details.")}</p>`;
   }
 
   function renderProviderList() {
@@ -672,9 +741,9 @@ function initWorkspace() {
     el.innerHTML = S.providers.map((p) => {
       const info = S.info[p] || {};
       let badge = "paid";
-      let label = "Paid";
-      if (info.free_tier === true) { badge = "free"; label = "Free"; }
-      else if (info.free_tier === "Varies") { badge = "trial"; label = "Varies"; }
+      let label = localized("paid", "Paid");
+      if (info.free_tier === true) { badge = "free"; label = localized("free", "Free"); }
+      else if (info.free_tier === "Varies") { badge = "trial"; label = localized("varies", "Varies"); }
       return `<div class="provider-quick-item">
         <span class="pqi-name">${p}</span>
         <span class="pqi-badge ${badge}">${label}</span>
@@ -722,11 +791,11 @@ function initWorkspace() {
       S.config.model = getActiveModel();
       S.config.provider = $("#providerSelect").value;
 
-      setButtonLoading(btn, true, "Testing...");
-      res.textContent = "";
+      setButtonLoading(btn, true, "testing", "Testing...");
+      setLocalizedText(res, "", "");
       res.className = "test-result";
       dot.className = "status-dot testing";
-      txt.textContent = "Testing...";
+      setLocalizedText(txt, "testing", "Testing...");
 
       try {
         const resp = await api("/api/provider/test", {
@@ -740,24 +809,33 @@ function initWorkspace() {
         });
         const data = await resp.json();
         if (data.success) {
-          res.textContent = "Connected — " + data.message;
+          const tokenCount = /^Tokens used: (\d+)$/.exec(data.message)?.[1];
+          if (tokenCount !== undefined) {
+            setLocalizedText(res, "connectedTokens", "Connected — Tokens used: {count}", { count: tokenCount });
+          } else {
+            setLocalizedText(res, "connectedResult", "Connected — {message}", { message: data.message });
+          }
           res.className = "test-result success";
           dot.className = "status-dot connected";
-          txt.textContent = `${S.config.provider} / ${S.config.model}`;
-          showToast("Connection successful", "success");
+          setLocalizedText(txt, "connectedModel", "{provider} / {model}", { provider: S.config.provider, model: S.config.model });
+          showToast(t("connectionOk", "Connection successful"), "success");
         } else {
-          res.textContent = "Failed — " + data.message;
+          if (data.message === "Empty response") {
+            setLocalizedText(res, "connectionEmpty", "Failed — Empty response");
+          } else {
+            setLocalizedText(res, "connectionFailedMessage", "Failed — {message}", { message: data.message });
+          }
           res.className = "test-result error";
           dot.className = "status-dot error";
-          txt.textContent = "Connection failed";
-          showToast("Connection failed", "error");
+          setLocalizedText(txt, "connectionFailed", "Connection failed");
+          showToast(t("connectionFailed", "Connection failed"), "error");
         }
       } catch (e) {
-        res.textContent = "Error: " + e.message;
+        setLocalizedText(res, "errorMessage", "Error: {message}", { message: e.message });
         res.className = "test-result error";
         dot.className = "status-dot error";
-        txt.textContent = "Error";
-        showToast("Error testing connection: " + e.message, "error");
+        setLocalizedText(txt, "error", "Error");
+        showToast(t("testConnectionError", "Error testing connection: {message}", { message: e.message }), "error");
       }
       setButtonLoading(btn, false);
     });
@@ -788,7 +866,7 @@ function initWorkspace() {
 
   async function uploadRefFile(file) {
     const status = $("#refUploadStatus");
-    status.textContent = `Uploading ${file.name}...`;
+    setLocalizedText(status, "uploadingReference", "Uploading {file}...", { file: file.name });
 
     const fd = new FormData();
     fd.append("file", file);
@@ -796,18 +874,18 @@ function initWorkspace() {
       const resp = await api("/api/references/upload", { method: "POST", body: fd });
       const data = await resp.json();
       if (data.error) {
-        status.textContent = "Error: " + data.error;
+        setLocalizedText(status, "errorMessage", "Error: {message}", { message: data.error });
         showToast(data.error, "error");
         return;
       }
       S.refFilePath = data.path;
       S.refFileName = data.original_filename || data.filename || file.name;
-      status.textContent = `Uploaded: ${data.original_filename || data.filename} (${(data.size / 1024).toFixed(1)} KB)`;
-      showToast("Reference file uploaded", "success");
+      setLocalizedText(status, "referenceUploadedDetails", "Uploaded: {file} ({size} KB)", { file: data.original_filename || data.filename || file.name, size: (data.size / 1024).toFixed(1) });
+      showToast(t("referenceUploaded", "Reference file uploaded"), "success");
       $("#parseBtn").disabled = false;
     } catch (e) {
-      status.textContent = "Upload failed: " + e.message;
-      showToast("Upload failed", "error");
+      setLocalizedText(status, "uploadFailure", "Upload failed: {message}", { message: e.message });
+      showToast(t("uploadFailed", "Upload failed"), "error");
     }
   }
 
@@ -831,37 +909,37 @@ function initWorkspace() {
     const fuzzyDuplicates = summary.fuzzyDuplicates ?? 0;
     const sourceCountText = S.workspace
       ? formatNumber(workspaceCounts.sources || summary.sourceCount || 0)
-      : "Not persisted in legacy mode";
+      : localized("legacyImport", "Not persisted in legacy mode");
     const nextAction = summary.dedupRun
-      ? "Next suggested action: start screening the deduplicated records."
-      : "Next suggested action: run deduplication, then start screening.";
+      ? localized("afterDedup", "Next suggested action: start screening the deduplicated records.")
+      : localized("beforeDedup", "Next suggested action: run deduplication, then start screening.");
     const mainCopy = summary.dedupRun
-      ? `Parsed ${formatNumber(parsedRows)} reference rows. Saved ${formatNumber(activeUnique)} active unique records after deduplication. ${formatNumber(duplicates)} duplicate records remain stored for audit/provenance but are hidden from active screening.`
-      : `Parsed ${formatNumber(parsedRows)} reference rows. Saved ${formatNumber(savedRecords)} workspace records. Run deduplication before screening if this file came from multiple databases.`;
+      ? localized("importDedupCopy", "Parsed {rows} reference rows. Saved {records} active unique records after deduplication. {duplicates} duplicate records remain stored for audit/provenance but are hidden from active screening.", { rows: formatNumber(parsedRows), records: formatNumber(activeUnique), duplicates: formatNumber(duplicates) })
+      : localized("importParseCopy", "Parsed {rows} reference rows. Saved {records} workspace records. Run deduplication before screening if this file came from multiple databases.", { rows: formatNumber(parsedRows), records: formatNumber(savedRecords) });
 
     panel.innerHTML = `
       <div class="import-summary-main">
         <div>
-          <h4>Import summary</h4>
-          <p>${escHtml(summary.filename || "Reference file")} parsed successfully. ${escHtml(mainCopy)}</p>
+          <h4>${localized("importSummary", "Import summary")}</h4>
+          <p>${summary.filename ? escHtml(summary.filename) : localized("referenceFile", "Reference file")} ${localized("parsedSuccessfully", "parsed successfully.")} ${mainCopy}</p>
         </div>
         <div class="import-summary-actions">
-          <button class="btn btn-sm btn-secondary" type="button" data-import-action="records">View imported records</button>
-          <button class="btn btn-sm btn-secondary" type="button" data-import-action="duplicates" ${summary.dedupRun && duplicates ? "" : "disabled"}>View duplicates</button>
-          <button class="btn btn-sm btn-primary" type="button" data-import-action="screen">Start screening</button>
+          <button class="btn btn-sm btn-secondary" type="button" data-import-action="records">${localized("viewImported", "View imported records")}</button>
+          <button class="btn btn-sm btn-secondary" type="button" data-import-action="duplicates" ${summary.dedupRun && duplicates ? "" : "disabled"}>${localized("viewDuplicates", "View duplicates")}</button>
+          <button class="btn btn-sm btn-primary" type="button" data-import-action="screen">${localized("startScreening", "Start screening")}</button>
         </div>
       </div>
       <div class="import-summary-grid">
-        <span><strong>${escHtml(summary.filename || "Reference file")}</strong> imported file</span>
-        <span><strong>${formatNumber(parsedRows)}</strong> parsed rows</span>
-        <span><strong>${formatNumber(savedRecords)}</strong> saved workspace records</span>
-        <span><strong>${formatNumber(activeUnique)}</strong> active unique records</span>
-        <span><strong>${formatNumber(duplicates)}</strong> duplicate records hidden</span>
-        <span><strong>${formatNumber(doiDuplicates)}</strong> DOI duplicates</span>
-        <span><strong>${formatNumber(fuzzyDuplicates)}</strong> fuzzy-title duplicates</span>
-        <span><strong>${escHtml(sourceCountText)}</strong> sources imported</span>
+        <span><strong>${summary.filename ? escHtml(summary.filename) : localized("referenceFile", "Reference file")}</strong> ${localized("importedFile", "imported file")}</span>
+        <span><strong>${formatNumber(parsedRows)}</strong> ${localized("importRows", "parsed rows")}</span>
+        <span><strong>${formatNumber(savedRecords)}</strong> ${localized("importSaved", "saved workspace records")}</span>
+        <span><strong>${formatNumber(activeUnique)}</strong> ${localized("importActive", "active unique records")}</span>
+        <span><strong>${formatNumber(duplicates)}</strong> ${localized("importDuplicatesHidden", "duplicate records hidden")}</span>
+        <span><strong>${formatNumber(doiDuplicates)}</strong> ${localized("importDoiDupes", "DOI duplicates")}</span>
+        <span><strong>${formatNumber(fuzzyDuplicates)}</strong> ${localized("importFuzzyDupes", "fuzzy-title duplicates")}</span>
+        <span><strong>${sourceCountText}</strong> ${localized("sourceCountLabel", "sources imported")}</span>
       </div>
-      <p class="import-summary-next">${escHtml(nextAction)}</p>
+      <p class="import-summary-next">${nextAction}</p>
     `;
     panel.style.display = "block";
   }
@@ -876,7 +954,7 @@ function initWorkspace() {
       if (action === "records") {
         $("#refTableCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
       } else if (action === "duplicates") {
-        showToast("Duplicate details are summarized in the deduplication counts for now.", "info");
+        showToast(t("duplicateDetails", "Duplicate details are summarized in the deduplication counts for now."), "info");
       } else if (action === "screen") {
         $("#screenCriteria")?.focus();
         $("#startScreenBtn")?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -889,7 +967,7 @@ function initWorkspace() {
     $("#parseBtn").addEventListener("click", async () => {
       const btn = $("#parseBtn");
       const stats = $("#parseStats");
-      setButtonLoading(btn, true, "Parsing...");
+      setButtonLoading(btn, true, "parsing", "Parsing...");
       stats.innerHTML = "";
       try {
         const resp = await api("/api/references/parse", {
@@ -901,7 +979,7 @@ function initWorkspace() {
         S.refCount = data.count;
         const workspaceCounts = data.workspace && data.workspace.summary ? data.workspace.summary.counts || {} : {};
         S.lastImportSummary = {
-          filename: S.refFileName || "Reference file",
+          filename: S.refFileName,
           recordsImported: data.count,
           parsedRows: data.count,
           savedWorkspaceRecords: data.workspace ? data.workspace.record_count : data.count,
@@ -910,7 +988,7 @@ function initWorkspace() {
           sourceCount: workspaceCounts.sources || 0,
           dedupRun: false,
         };
-stats.innerHTML = `<span class="stat-chip">${data.count} records found</span>`;
+stats.innerHTML = `<span class="stat-chip">${localized("parsedCount", "{count} records found", { count: data.count })}</span>`;
         $("#dedupBtn").disabled = false;
         $("#startScreenBtn").disabled = false;
         S.refState = { page: 1, perPage: S.refState.perPage || 50, q: "" };
@@ -922,10 +1000,10 @@ stats.innerHTML = `<span class="stat-chip">${data.count} records found</span>`;
           await loadReviewQueue();
         }
         renderImportSummary(S.lastImportSummary);
-        showToast(`Successfully parsed ${data.count} references`, "success");
+        showToast(t("parsedToast", "Successfully parsed {count} references", { count: data.count }), "success");
       } catch (e) {
         stats.innerHTML = `<span style="color:var(--reject)">${escHtml(e.message)}</span>`;
-        showToast("Parse failed: " + e.message, "error");
+        showToast(t("parseFailure", "Parse failed: {message}", { message: e.message }), "error");
       }
       setButtonLoading(btn, false);
     });
@@ -934,7 +1012,7 @@ stats.innerHTML = `<span class="stat-chip">${data.count} records found</span>`;
     $("#dedupBtn").addEventListener("click", async () => {
       const btn = $("#dedupBtn");
       const stats = $("#parseStats");
-      setButtonLoading(btn, true, "Deduplicating...");
+      setButtonLoading(btn, true, "deduplicating", "Deduplicating...");
       try {
         const resp = await api("/api/references/deduplicate", {
           method: "POST",
@@ -949,7 +1027,7 @@ stats.innerHTML = `<span class="stat-chip">${data.count} records found</span>`;
           updateWorkspaceUI({ is_open: true, workspace: data.workspace.summary });
         }
         S.lastImportSummary = {
-          ...(S.lastImportSummary || { filename: S.refFileName || "Reference file", recordsImported: s.total_before }),
+          ...(S.lastImportSummary || { filename: S.refFileName, recordsImported: s.total_before }),
           recordsImported: s.total_before,
           parsedRows: workspaceCounts.raw_imported_records ?? s.total_before,
           savedWorkspaceRecords: workspaceCounts.records ?? s.total_before,
@@ -963,18 +1041,18 @@ stats.innerHTML = `<span class="stat-chip">${data.count} records found</span>`;
           dedupRun: true,
         };
         stats.innerHTML = `
-          <span class="stat-chip">${s.total_before} imported</span>
-          <span class="stat-chip exclude">${s.removed_doi + s.removed_fuzzy} duplicates</span>
-          <span class="stat-chip include">${s.total_after} unique</span>
+          <span class="stat-chip">${localized("dedupImported", "{count} imported", { count: s.total_before })}</span>
+          <span class="stat-chip exclude">${localized("dedupDuplicates", "{count} duplicates", { count: s.removed_doi + s.removed_fuzzy })}</span>
+          <span class="stat-chip include">${localized("dedupUnique", "{count} unique", { count: s.total_after })}</span>
         `;
 renderImportSummary(S.lastImportSummary);
-        showToast(`Removed ${s.removed_doi + s.removed_fuzzy} duplicates`, "success");
+        showToast(t("dedupToast", "Removed {count} duplicates", { count: s.removed_doi + s.removed_fuzzy }), "success");
         S.refState.page = 1;
         await refreshRefTable();
         if (S.workspace) await loadReviewQueue();
       } catch (e) {
         stats.innerHTML += ` <span style="color:var(--reject)">${escHtml(e.message)}</span>`;
-        showToast("Deduplication failed: " + e.message, "error");
+        showToast(t("dedupFailure", "Deduplication failed: {message}", { message: e.message }), "error");
       }
       setButtonLoading(btn, false);
     });
@@ -1005,15 +1083,19 @@ renderImportSummary(S.lastImportSummary);
     const card2 = $("#refTableCard");
     const totalForShowing = (meta && meta.filtered_total != null) ? meta.filtered_total : (meta && meta.total) || S.refFilteredTotal || S.refTotal || 0;
     const visible = records.length;
-    if (showingEl) showingEl.textContent = `Showing ${formatNumber(visible)} of ${formatNumber(totalForShowing)} records${(meta && meta.query) ? " matching filter" : ""}`;
+    if (showingEl) setLocalizedText(showingEl, ...(meta?.query
+      ? ["refsShowingFiltered", "Showing {visible} of {total} records matching filter"]
+      : ["refsShowing", "Showing {visible} of {total} records"]), {
+      visible: formatNumber(visible), total: formatNumber(totalForShowing),
+    });
 
     if (!records || !records.length) {
       if (body) {
         body.innerHTML = `<tr><td colspan="6">
           <div class="empty-state">
-            <h3>${(meta && meta.query) ? "No Records Match This Filter" : "No References Imported"}</h3>
-            <p>${(meta && meta.query) ? "No records match this search. Clear the filter to see all imported references." : "No references imported yet. Upload and parse a reference file to populate the list."}</p>
-            ${(meta && meta.query) ? `<button class="btn btn-sm btn-secondary" type="button" id="refEmptyClearBtn">Clear filter</button>` : ""}
+            <h3>${(meta && meta.query) ? localized("noFilterMatches", "No Records Match This Filter") : localized("noReferencesTable", "No References Imported")}</h3>
+            <p>${(meta && meta.query) ? localized("noMatchReferencesHelp", "No records match this search. Clear the filter to see all imported references.") : localized("emptyReferencesHelp", "No references imported yet. Upload and parse a reference file to populate the list.")}</p>
+            ${(meta && meta.query) ? `<button class="btn btn-sm btn-secondary" type="button" id="refEmptyClearBtn">${localized("clearFilter", "Clear filter")}</button>` : ""}
           </div>
         </td></tr>`;
         const clr = $("#refEmptyClearBtn");
@@ -1048,7 +1130,7 @@ renderImportSummary(S.lastImportSummary);
     const filtered = (meta && meta.filtered_total != null) ? meta.filtered_total : S.refFilteredTotal || 0;
     const perPage = S.refState.perPage;
     const totalPages = Math.max(1, Math.ceil((filtered || 0) / perPage));
-    if (info) info.textContent = `Page ${formatNumber(page)} of ${formatNumber(totalPages)}`;
+    if (info) setLocalizedText(info, "pageOf", "Page {page} of {total}", { page: formatNumber(page), total: formatNumber(totalPages) });
     if (prev) prev.disabled = page <= 1;
     if (next) next.disabled = page >= totalPages;
   }
@@ -1108,11 +1190,11 @@ renderImportSummary(S.lastImportSummary);
 
       const criteria = $("#screenCriteria").value;
       if (!criteria.trim()) {
-        showToast("Please enter screening criteria before starting.", "error");
+        showToast(t("screenCriteriaRequired", "Please enter screening criteria before starting."), "error");
         return;
       }
 
-      setButtonLoading($("#startScreenBtn"), true, "Screening...");
+      setButtonLoading($("#startScreenBtn"), true, "screeningBusy", "Screening...");
       $("#stopScreenBtn").disabled = false;
       $("#screenProgressSection").style.display = "block";
       updateScreenProgress(0, S.refCount);
@@ -1151,7 +1233,7 @@ renderImportSummary(S.lastImportSummary);
           } catch (e) { /* ignore polling errors */ }
         }, 2000);
       } catch (e) {
-        showToast("Screening failed: " + e.message, "error");
+        showToast(t("screeningFailure", "Screening failed: {message}", { message: e.message }), "error");
         setButtonLoading($("#startScreenBtn"), false);
         $("#stopScreenBtn").disabled = true;
       }
@@ -1162,7 +1244,7 @@ renderImportSummary(S.lastImportSummary);
       if (pollId) clearInterval(pollId);
       $("#stopScreenBtn").disabled = true;
       setButtonLoading($("#startScreenBtn"), false);
-      showToast("Screening stopped", "info");
+      showToast(t("screenStopped", "Screening stopped"), "info");
     });
 
     $("#exportScreeningBtn").addEventListener("click", async () => {
@@ -1178,9 +1260,9 @@ renderImportSummary(S.lastImportSummary);
         a.download = "abstract_screening.xlsx";
         a.click();
         URL.revokeObjectURL(url);
-        showToast("Export successful!", "success");
+        showToast(t("exportOk", "Export successful!"), "success");
       } catch (e) {
-        showToast("Export failed: " + e.message, "error");
+        showToast(t("exportFailure", "Export failed: {message}", { message: e.message }), "error");
       }
     });
   }
@@ -1193,7 +1275,7 @@ renderImportSummary(S.lastImportSummary);
     txt.textContent = `${done}/${total} (${pct}%)`;
 
     const stats = $("#screenStats");
-    stats.innerHTML = `<span class="stat-chip">${done} screened of ${total}</span>`;
+    stats.innerHTML = `<span class="stat-chip">${localized("screenedCount", "{done} screened of {total}", { done, total })}</span>`;
   }
 
   function renderScreeningInRefTable(results) {
@@ -1234,17 +1316,17 @@ renderImportSummary(S.lastImportSummary);
 
     // Clear All
     $("#clearAllPdfsBtn").addEventListener("click", async () => {
-      if (!confirm("Remove all uploaded PDFs?")) return;
+      if (!confirm(t("removeAllPdfs", "Remove all uploaded PDFs?"))) return;
       try {
         await api("/api/pdfs/clear", { method: "POST" });
         S.pdfFolder = "";
         S.pdfCount  = 0;
         $("#pdfListCard").style.display = "none";
-        $("#pdfUploadStatus").textContent = "";
+        setLocalizedText($("#pdfUploadStatus"), "", "");
         $("#startProcessBtn").disabled = true;
-        showToast("All PDFs cleared", "info");
+        showToast(t("pdfsCleared", "All PDFs cleared"), "info");
       } catch (e) {
-        showToast("Could not clear PDFs: " + e.message, "error");
+        showToast(t("clearPdfError", "Could not clear PDFs: {message}", { message: e.message }), "error");
       }
     });
   }
@@ -1252,9 +1334,10 @@ renderImportSummary(S.lastImportSummary);
   async function uploadPdfs(files) {
     const status = $("#pdfUploadStatus");
     const pdfs = Array.from(files).filter(f => f.name.toLowerCase().endsWith(".pdf"));
-    if (!pdfs.length) { showToast("No PDF files selected", "error"); return; }
+    if (!pdfs.length) { showToast(t("noSelectedPdfs", "No PDF files selected"), "error"); return; }
 
-    status.innerHTML = `<span class="spinner"></span> Uploading ${pdfs.length} file(s)…`;
+    setLocalizedText(status, "", "");
+    status.innerHTML = `<span class="spinner"></span> ${localized("uploadingPdfs", "Uploading {count} file(s)…", { count: pdfs.length })}`;
 
     const fd = new FormData();
     pdfs.forEach(f => fd.append("files", f));
@@ -1263,19 +1346,18 @@ renderImportSummary(S.lastImportSummary);
       const resp = await api("/api/pdfs/upload", { method: "POST", body: fd });
       const data = await resp.json();
       if (data.error) {
-        status.textContent = "Error: " + data.error;
+        setLocalizedText(status, "errorMessage", "Error: {message}", { message: data.error });
         showToast(data.error, "error");
         return;
       }
       S.pdfFolder = data.folder;
-      status.textContent = "";
-      showToast(`${data.count} PDF(s) uploaded`, "success");
+      setLocalizedText(status, "", "");
+      showToast(t("pdfsUploadedToast", "{count} PDF(s) uploaded", { count: data.count }), "success");
       await refreshPdfList();
       if (data.workspace) await refreshWorkspaceState();
-      $("#startProcessBtn").disabled = false;
     } catch (e) {
-      status.textContent = "Upload failed: " + e.message;
-      showToast("Upload failed: " + e.message, "error");
+      setLocalizedText(status, "uploadFailure", "Upload failed: {message}", { message: e.message });
+      showToast(t("uploadFailure", "Upload failed: {message}", { message: e.message }), "error");
     }
   }
 
@@ -1306,6 +1388,7 @@ renderImportSummary(S.lastImportSummary);
       return;
     }
     if (emptyState) emptyState.style.display = "none";
+    if ($("#stopProcessBtn").disabled) $("#startProcessBtn").disabled = false;
 
     card.style.display = "block";
     body.innerHTML = files.map((f, i) => `
@@ -1315,13 +1398,13 @@ renderImportSummary(S.lastImportSummary);
         <td class="pdf-size">${formatBytes(f.size)}</td>
         <td>
           <div style="display:flex;gap:var(--sp-2)">
-            <button class="pdf-action-btn" data-action="view" data-name="${escHtml(f.name)}" data-display="${escHtml(f.display_name || f.name)}" title="Open PDF in new tab">
+            <button class="pdf-action-btn" data-action="view" data-name="${escHtml(f.name)}" data-display="${escHtml(f.display_name || f.name)}" data-i18n-title="pdfViewTitle" title="${escHtml(t("pdfViewTitle", "Open PDF in new tab"))}">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-              View
+              ${localized("viewPdf", "View")}
             </button>
-            <button class="pdf-action-btn del" data-action="delete" data-name="${escHtml(f.name)}" data-display="${escHtml(f.display_name || f.name)}" title="Delete this PDF">
+            <button class="pdf-action-btn del" data-action="delete" data-name="${escHtml(f.name)}" data-display="${escHtml(f.display_name || f.name)}" data-i18n-title="pdfDeleteTitle" title="${escHtml(t("pdfDeleteTitle", "Delete this PDF"))}">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
-              Delete
+              ${localized("deletePdf", "Delete")}
             </button>
           </div>
         </td>
@@ -1337,7 +1420,7 @@ renderImportSummary(S.lastImportSummary);
         if (action === "view") {
           window.open(`/api/pdfs/file/${encodeURIComponent(name)}`, "_blank");
         } else if (action === "delete") {
-          if (!confirm(`Delete "${displayName}"?`)) return;
+          if (!confirm(t("deletePdfConfirm", "Delete \"{file}\"?", { file: displayName }))) return;
           try {
             const resp = await api("/api/pdfs/delete", {
               method: "POST",
@@ -1348,11 +1431,11 @@ renderImportSummary(S.lastImportSummary);
             });
             const data = await resp.json();
             if (data.error) { showToast(data.error, "error"); return; }
-            showToast(`Deleted ${displayName}`, "info");
+            showToast(t("deletedPdf", "Deleted {file}", { file: displayName }), "info");
             await refreshPdfList();
             if (data.remaining === 0) $("#startProcessBtn").disabled = true;
           } catch (e) {
-            showToast("Delete failed: " + e.message, "error");
+            showToast(t("deletePdfError", "Delete failed: {message}", { message: e.message }), "error");
           }
         }
       });
@@ -1367,6 +1450,148 @@ renderImportSummary(S.lastImportSummary);
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
   }
 
+  function draftFieldNames() {
+    return $("#extractionFields").value.split("\n").map((line) => line.trim()).filter(Boolean);
+  }
+
+  function canConfirmFieldSpecs() {
+    const names = S.fieldSpecs.map(({ name }) => name.toLowerCase().replace(/[ -]/g, "_"));
+    return names.length > 0 && new Set(names).size === names.length &&
+      S.fieldSpecs.every(({ name, include }) => name.trim() && include.trim());
+  }
+
+  function renderFieldConfirmation() {
+    const status = $("#fieldGuidanceStatus");
+    status.className = `status-badge ${S.fieldSpecsConfirmed ? "included" : "maybe"}`;
+    setLocalizedText(status, ...(S.fieldSpecsConfirmed
+      ? ["fieldConfirmed", "Confirmed — will be used for extraction"]
+      : ["fieldDraft", "Draft — not yet applied"]));
+    $("#confirmFieldSpecsBtn").disabled = S.fieldSpecsConfirmed || !canConfirmFieldSpecs();
+  }
+
+  function renderFieldSpecs() {
+    $("#fieldGuidanceList").innerHTML = S.fieldSpecs.map((spec, index) => `
+      <div class="field-guidance-card" data-field-index="${index}">
+        <div class="field-guidance-heading">
+          <h4>${escHtml(spec.name)}</h4>
+          <button class="btn btn-secondary btn-sm" data-remove-field type="button"
+            data-i18n-aria-label="removeField" aria-label="${escHtml(t("removeField", "Remove {field}", { field: spec.name }))}" ${translationVars({ field: spec.name })}>${localized("remove", "Remove")}</button>
+        </div>
+        <div class="field-guidance-boundaries">
+          <label>${localized("includeAction", "Include")} <span class="info-muted">${localized("requiredToConfirm", "(required to confirm)")}</span>
+            <textarea class="input-textarea" rows="3" data-boundary="include">${escHtml(spec.include)}</textarea>
+          </label>
+          <label>${localized("excludeAction", "Exclude")}
+            <textarea class="input-textarea" rows="3" data-boundary="exclude">${escHtml(spec.exclude)}</textarea>
+          </label>
+        </div>
+      </div>`).join("");
+    renderFieldConfirmation();
+  }
+
+  function showFieldGuidanceWarnings(warnings) {
+    const box = $("#fieldGuidanceWarnings");
+    box.innerHTML = warnings.length
+      ? `<strong>${localized("fieldWarnings", "Field guidance warnings")}</strong><ul>${warnings.map((warning) => `<li>${escHtml(warning)}</li>`).join("")}</ul>`
+      : "";
+    box.hidden = warnings.length === 0;
+  }
+
+  function markFieldSpecsEdited() {
+    S.fieldSpecsConfirmed = false;
+    S.fieldSpecsRevision++;
+    queueSettingsSave();
+  }
+
+  function initFieldGuidance() {
+    const namesInput = $("#extractionFields");
+    const list = $("#fieldGuidanceList");
+    const generateBtn = $("#generateFieldGuidanceBtn");
+
+    namesInput.addEventListener("input", () => {
+      const names = draftFieldNames();
+      if (names.length === S.fieldSpecs.length && names.every((name, i) => name === S.fieldSpecs[i].name)) return;
+      const draftsByName = new Map();
+      for (const spec of S.fieldSpecs) {
+        if (!draftsByName.has(spec.name)) draftsByName.set(spec.name, []);
+        draftsByName.get(spec.name).push(spec);
+      }
+      S.fieldSpecs = names.map((name) => draftsByName.get(name)?.shift() || { name, include: "", exclude: "" });
+      markFieldSpecsEdited();
+      showFieldGuidanceWarnings([]);
+      renderFieldSpecs();
+    });
+
+    list.addEventListener("input", (e) => {
+      const boundary = e.target.dataset.boundary;
+      if (!boundary) return;
+      const card = e.target.closest("[data-field-index]");
+      S.fieldSpecs[Number(card.dataset.fieldIndex)][boundary] = e.target.value;
+      markFieldSpecsEdited();
+      renderFieldConfirmation();
+    });
+
+    list.addEventListener("click", (e) => {
+      const button = e.target.closest("[data-remove-field]");
+      if (!button) return;
+      const index = Number(button.closest("[data-field-index]").dataset.fieldIndex);
+      S.fieldSpecs.splice(index, 1);
+      namesInput.value = S.fieldSpecs.map(({ name }) => name).join("\n");
+      markFieldSpecsEdited();
+      showFieldGuidanceWarnings([]);
+      renderFieldSpecs();
+      namesInput.focus();
+    });
+
+    $("#confirmFieldSpecsBtn").addEventListener("click", () => {
+      if (!canConfirmFieldSpecs()) return;
+      S.fieldSpecsConfirmed = true;
+      renderFieldConfirmation();
+      flushSettingsSave();
+    });
+
+    generateBtn.addEventListener("click", async () => {
+      if (!S.fieldSpecs.length) {
+        showToast(t("fieldRequired", "Enter at least one extraction field."), "error");
+        namesInput.focus();
+        return;
+      }
+      const revision = S.fieldSpecsRevision;
+      const workspaceId = S.workspace?.workspace_id;
+      const screeningCriteria = $("#pdfScreenPrompt").value.trim() || $("#screenCriteria").value;
+      setButtonLoading(generateBtn, true, "generatingGuidance", "Generating guidance…");
+      try {
+        const response = await api("/api/extraction/guidance", { method: "POST", body: {
+          provider: $("#providerSelect").value,
+          api_key: $("#apiKeyInput").value,
+          model: getActiveModel(),
+          base_url: $("#baseUrlInput").value || undefined,
+          screening_criteria: screeningCriteria,
+          review_question: S.workspace?.review_question || undefined,
+          fields: S.fieldSpecs,
+        } });
+        const data = await response.json();
+        if (revision !== S.fieldSpecsRevision || workspaceId !== S.workspace?.workspace_id ||
+            screeningCriteria !== ($("#pdfScreenPrompt").value.trim() || $("#screenCriteria").value)) {
+          showToast(t("fieldDraftChanged", "The draft or screening context changed. Generate guidance again for the current draft."));
+          return;
+        }
+        S.fieldSpecs = S.fieldSpecs.map((spec, index) => ({
+          name: spec.name,
+          include: data.fields[index].include,
+          exclude: data.fields[index].exclude,
+        }));
+        markFieldSpecsEdited();
+        showFieldGuidanceWarnings(data.warnings);
+        renderFieldSpecs();
+      } catch (e) {
+        showToast(t("fieldGuidanceError", "Field guidance failed: {message}", { message: e.message }), "error");
+      } finally {
+        setButtonLoading(generateBtn, false);
+      }
+    });
+  }
+
   function initProcessing() {
     let pollId = null;
 
@@ -1376,8 +1601,8 @@ renderImportSummary(S.lastImportSummary);
       S.config.model = getActiveModel();
       S.config.base_url = $("#baseUrlInput").value;
 
-      const fieldsText = $("#extractionFields").value.trim();
-      const fields = fieldsText ? fieldsText.split("\n").map((l) => l.trim()).filter(Boolean) : undefined;
+      const fieldSpecs = S.fieldSpecsConfirmed && canConfirmFieldSpecs() ? S.fieldSpecs : undefined;
+      const fields = fieldSpecs ? fieldSpecs.map(({ name }) => name) : draftFieldNames();
 
       const body = {
         provider: S.config.provider,
@@ -1392,21 +1617,22 @@ renderImportSummary(S.lastImportSummary);
         cache_enabled: $("#cacheCheck").checked,
         include_subfolders: $("#includeSubfoldersCheck").checked,
         screening_prompt: $("#pdfScreenPrompt").value || undefined,
-        extraction_fields: fields,
+        extraction_fields: fields.length ? fields : undefined,
+        extraction_field_specs: fieldSpecs,
       };
 
-      setButtonLoading($("#startProcessBtn"), true, "Processing...");
+      setButtonLoading($("#startProcessBtn"), true, "processingBusy", "Processing...");
       $("#stopProcessBtn").disabled = false;
       $("#monitorCard").style.display = "block";
       $("#processLog").innerHTML = "";
-      logLine("Processing started...");
+      logLine("processingStartLog", "Processing started...");
 
       try {
         const resp = await api("/api/processing/start", { method: "POST", body });
         const data = await resp.json();
         if (data.error) throw new Error(data.error);
 
-        logLine(`${data.total} PDFs queued`);
+        logLine("pdfsQueued", "{count} PDFs queued", { count: data.total });
 
         pollId = setInterval(async () => {
           try {
@@ -1415,30 +1641,30 @@ renderImportSummary(S.lastImportSummary);
             updateProcessMonitor(d);
             if (d.error) {
               clearInterval(pollId);
-              logLine("Processing failed: " + d.error);
+              logLine("processingFailure", "Processing failed: {message}", { message: d.error });
               setButtonLoading($("#startProcessBtn"), false);
               $("#stopProcessBtn").disabled = true;
               loadResults();
-              showToast("Processing failed: " + d.error, "error");
+              showToast(t("processingFailure", "Processing failed: {message}", { message: d.error }), "error");
               return;
             }
             if (!d.active) {
               clearInterval(pollId);
               if (d.report_errors && d.report_errors.length) {
-                logLine("Processing completed, but report generation needs attention: " + d.report_errors.join("; "));
+                logLine("processingReportWarning", "Processing completed, but report generation needs attention: {message}", { message: d.report_errors.join("; ") });
               } else {
-                logLine("Processing complete.");
+                logLine("processingCompleteLog", "Processing complete.");
               }
               setButtonLoading($("#startProcessBtn"), false);
               $("#stopProcessBtn").disabled = true;
               loadResults();
-              showToast(d.report_errors && d.report_errors.length ? "Processing complete with report warnings" : "Processing complete", d.report_errors && d.report_errors.length ? "error" : "success");
+              showToast(d.report_errors && d.report_errors.length ? t("processingCompleteWithWarnings", "Processing complete with report warnings") : t("processingCompleteToast", "Processing complete"), d.report_errors && d.report_errors.length ? "error" : "success");
             }
           } catch (e) { /* ignore */ }
         }, 2000);
       } catch (e) {
-        logLine("Error: " + e.message);
-        showToast("Processing failed: " + e.message, "error");
+        logLine("errorMessage", "Error: {message}", { message: e.message });
+        showToast(t("processingFailure", "Processing failed: {message}", { message: e.message }), "error");
         setButtonLoading($("#startProcessBtn"), false);
         $("#stopProcessBtn").disabled = true;
       }
@@ -1447,9 +1673,9 @@ renderImportSummary(S.lastImportSummary);
     $("#stopProcessBtn").addEventListener("click", async () => {
       await api("/api/processing/stop", { method: "POST" });
       if (pollId) clearInterval(pollId);
-      logLine("Stop requested...");
+      logLine("stopRequested", "Stop requested...");
       $("#stopProcessBtn").disabled = true;
-      showToast("Processing stopped", "info");
+      showToast(t("processingStopped", "Processing stopped"), "info");
       setTimeout(() => { setButtonLoading($("#startProcessBtn"), false); }, 2000);
     });
   }
@@ -1477,16 +1703,26 @@ renderImportSummary(S.lastImportSummary);
     }
 
     if (stats.current_file) {
-      logLine(`Processing: ${stats.current_file}`);
+      logLine("processingFile", "Processing: {file}", { file: stats.current_file });
     }
   }
 
   // ═══════════════════════════════════════════════════════════════════════
   // Workspace review queue
   // ═══════════════════════════════════════════════════════════════════════
+  const QUEUE_BADGE_LABELS = {
+    pending: ["queueBadge_pending", "pending"],
+    suggested: ["queueBadge_suggested", "suggested"],
+    included: ["queueBadge_included", "included"],
+    excluded: ["queueBadge_excluded", "excluded"],
+    maybe: ["queueBadge_maybe", "maybe"],
+    failed: ["queueBadge_failed", "failed"],
+  };
+
   function statusBadge(status) {
     const clean = (status || "pending").toLowerCase();
-    return `<span class="status-badge ${escHtml(clean)}">${escHtml(clean)}</span>`;
+    const label = Object.hasOwn(QUEUE_BADGE_LABELS, clean) ? localized(...QUEUE_BADGE_LABELS[clean]) : escHtml(clean);
+    return `<span class="status-badge ${escHtml(clean)}">${label}</span>`;
   }
 
   function renderReviewSummary(summary) {
@@ -1495,7 +1731,7 @@ renderImportSummary(S.lastImportSummary);
     const counts = (summary && summary.by_status) || {};
     const order = ["pending", "suggested", "included", "excluded", "maybe", "failed"];
     el.innerHTML = order.map((key) => `
-      <span class="review-summary-chip">${escHtml(key)} ${formatNumber(counts[key] || 0)}</span>
+      <span class="review-summary-chip">${localized(...QUEUE_BADGE_LABELS[key])} ${formatNumber(counts[key] || 0)}</span>
     `).join("");
   }
 
@@ -1559,58 +1795,59 @@ renderImportSummary(S.lastImportSummary);
     const status = filter.status || "";
     const origin = filter.record_origin || "";
     const activeFilters = [
-      stage ? `Stage = ${stageLabel(stage)}` : "",
-      status ? `Status = ${statusLabel(status)}` : "",
-      origin ? `Origin = ${originLabel(origin)}` : "",
+      stage ? t("queueStageFilterDesc", "Stage = {value}", { value: stageLabel(stage) }) : "",
+      status ? t("queueStatusFilterDesc", "Status = {value}", { value: statusLabel(status) }) : "",
+      origin ? t("queueOriginFilterDesc", "Origin = {value}", { value: originLabel(origin) }) : "",
     ].filter(Boolean);
 
 meta.innerHTML = [
-      `Stage: ${stage ? stageLabel(stage) : "All stages"}`,
-      `Status: ${status ? statusLabel(status) : "All statuses"}`,
-      `Origin: ${origin ? originLabel(origin) : "All origins"}`,
-      `Visible review items: ${formatNumber(visible)}`,
-      `Active review items: ${formatNumber(activeReviewItems)}`,
-      `Active unique records: ${formatNumber(activeUniqueRecords)}`,
-      `Active unique imported refs: ${formatNumber(activeImported)}`,
-      `PDF-only records: ${formatNumber(pdfOnly)}`,
-      `Manual records: ${formatNumber(manualRecords)}`,
-      `Duplicates hidden: ${formatNumber(duplicateRecords)}`,
+      t("queueStageDesc", "Stage: {value}", { value: stage ? stageLabel(stage) : t("allStages", "All stages") }),
+      t("queueStatusDesc", "Status: {value}", { value: statusLabel(status) }),
+      t("queueOriginDesc", "Origin: {value}", { value: originLabel(origin) }),
+      t("visibleReviewItems", "Visible review items: {value}", { value: formatNumber(visible) }),
+      t("activeReviewItems", "Active review items: {value}", { value: formatNumber(activeReviewItems) }),
+      t("activeUniqueRecords", "Active unique records: {value}", { value: formatNumber(activeUniqueRecords) }),
+      t("queueActiveImported", "Active unique imported refs: {value}", { value: formatNumber(activeImported) }),
+      t("queuePdfOnly", "PDF-only records: {value}", { value: formatNumber(pdfOnly) }),
+      t("queueManual", "Manual records: {value}", { value: formatNumber(manualRecords) }),
+      t("queueDuplicatesHidden", "Duplicates hidden: {value}", { value: formatNumber(duplicateRecords) }),
     ].map((text) => `<span>${escHtml(text)}</span>`).join("");
 
     const showingEl = $("#reviewQueueShowing");
     if (showingEl) {
-      showingEl.textContent = `Showing ${formatNumber(visible)} of ${formatNumber(activeReviewItems)} review items`;
+      delete showingEl.dataset.i18n;
+      showingEl.textContent = t("queueShowing", "Showing {visible} of {total} review items", { visible: formatNumber(visible), total: formatNumber(activeReviewItems) });
     }
 
     const duplicateCopy = duplicateRecords
-      ? ` ${formatNumber(duplicateRecords)} duplicate records are stored for audit but hidden from active screening.`
+      ? t("queueDuplicateCopy", " {value} duplicate records are stored for audit but hidden from active screening.", { value: formatNumber(duplicateRecords) })
       : "";
     if (origin === "pdf_only") {
-      explanation.textContent = `Showing ${formatNumber(visible)} PDF-only records. These were created from PDFs without imported reference metadata, are usable in the review queue, and are counted separately from imported database/reference records.${duplicateCopy}`;
+      explanation.textContent = t("queuePdfOnlyCopy", "Showing {visible} PDF-only records. These were created from PDFs without imported reference metadata, are usable in the review queue, and are counted separately from imported database/reference records.", { visible: formatNumber(visible) }) + duplicateCopy;
     } else if (!activeReviewItems) {
-      explanation.textContent = "No review items yet. Import references and run screening to create review items.";
+      explanation.textContent = t("queueNoItems", "No review items yet. Import references and run screening to create review items.");
     } else if (!visible && activeFilters.length) {
-      explanation.textContent = `No records match this filter. Clear filters to see all items.${duplicateCopy}`;
+      explanation.textContent = t("queueNoMatch", "No records match this filter. Clear filters to see all items.") + duplicateCopy;
     } else if (activeFilters.length) {
-      explanation.textContent = `Showing ${formatNumber(visible)} of ${formatNumber(activeReviewItems)} active review items because ${activeFilters.join(" and ")}.${duplicateCopy}`;
+      explanation.textContent = t("queueFilteredCopy", "Showing {visible} of {total} active review items because {filters}.", { visible: formatNumber(visible), total: formatNumber(activeReviewItems), filters: activeFilters.join(t("filterJoin", " and ")) }) + duplicateCopy;
     } else {
-      explanation.textContent = `Showing ${formatNumber(visible)} of ${formatNumber(activeReviewItems)} active review items. AI suggestions must be checked before use.${duplicateCopy}`;
+      explanation.textContent = t("queueActiveCopy", "Showing {visible} of {total} active review items. AI suggestions must be checked before use.", { visible: formatNumber(visible), total: formatNumber(activeReviewItems) }) + duplicateCopy;
     }
   }
 
   function renderDecisionBlock(decision, kind) {
-    const label = kind === "ai" ? "AI suggestion — not final" : "Human decision — final";
+    const label = kind === "ai" ? localized("aiDecisionBlock", "AI suggestion — not final") : localized("humanDecisionBlock", "Human decision — final");
     if (!decision) {
-      const text = kind === "ai" ? "No AI suggestion yet" : "Needs human review";
+      const text = kind === "ai" ? localized("noAiSuggestion", "No AI suggestion yet") : localized("needsHuman", "Needs human review");
       return `<div class="review-decision-block empty">
-        <div class="review-decision-label">${escHtml(label)}</div>
-        <span class="info-muted">${escHtml(text)}</span>
+        <div class="review-decision-label">${label}</div>
+        <span class="info-muted">${text}</span>
       </div>`;
     }
     const meta = [decision.provider, decision.model].filter(Boolean).join(" / ");
     return `
       <div class="review-decision-block ${kind === "human" ? "human" : "ai"}">
-        <div class="review-decision-label">${escHtml(label)}</div>
+        <div class="review-decision-label">${label}</div>
         ${decisionBadge(decision.decision)}
         ${decision.rationale ? `<div class="review-rationale-text">${escHtml(decision.rationale)}</div>` : ""}
         ${meta ? `<div class="review-item-meta">${escHtml(meta)}</div>` : ""}
@@ -1618,13 +1855,26 @@ meta.innerHTML = [
     `;
   }
 
+  const DEFAULT_REASON_LABELS = {
+    wrong_population: ["exclusion_wrong_population", "Wrong population"],
+    wrong_intervention: ["exclusion_wrong_intervention", "Wrong intervention or exposure"],
+    wrong_comparator: ["exclusion_wrong_comparator", "Wrong comparator"],
+    wrong_outcome: ["exclusion_wrong_outcome", "Wrong outcome"],
+    wrong_study_design: ["exclusion_wrong_study_design", "Wrong study design"],
+    not_empirical: ["exclusion_not_empirical", "Not empirical research"],
+    outside_scope: ["exclusion_outside_scope", "Outside date, language, or topic scope"],
+    full_text_unavailable: ["exclusion_full_text_unavailable", "Full text unavailable"],
+    duplicate: ["exclusion_duplicate", "Duplicate record"],
+  };
+
   function reviewReasonOptions(selected = "") {
-    const options = S.exclusionReasons.map((reason) => `
-      <option value="${escHtml(reason.reason_id)}" ${reason.reason_id === selected ? "selected" : ""}>
-        ${escHtml(reason.label)}
-      </option>
-    `).join("");
-    return `<option value="">Exclusion reason</option>${options}`;
+    const options = S.exclusionReasons.map((reason) => {
+      const builtin = Object.hasOwn(DEFAULT_REASON_LABELS, reason.reason_id) && DEFAULT_REASON_LABELS[reason.reason_id];
+      const label = builtin && builtin[1] === reason.label ? builtin : null;
+      return `<option value="${escHtml(reason.reason_id)}" ${reason.reason_id === selected ? "selected" : ""}
+        ${label ? `data-i18n="${label[0]}"` : ""}>${escHtml(label ? t(...label) : reason.label)}</option>`;
+    }).join("");
+    return `<option value="" data-i18n="exclusionReason">${escHtml(t("exclusionReason", "Exclusion reason"))}</option>${options}`;
   }
 
   function renderReviewQueue(items, data = {}) {
@@ -1635,13 +1885,13 @@ meta.innerHTML = [
       const currentFilter = data.current_filter || {};
       const hasFilter = !!(currentFilter.stage || currentFilter.status || currentFilter.record_origin);
       const message = total
-        ? "No records match this filter. Clear filters to see all items."
-        : "No review items yet. Import references and run screening to create review items.";
+        ? localized("queueNoMatch", "No records match this filter. Clear filters to see all items.")
+        : localized("queueNoItems", "No review items yet. Import references and run screening to create review items.");
       body.innerHTML = `<tr><td colspan="6">
         <div class="empty-state">
-          <h3>${hasFilter ? "No Records Match This Filter" : "No Review Items Yet"}</h3>
-          <p>${escHtml(message)}</p>
-          ${hasFilter ? `<button class="btn btn-sm btn-secondary" type="button" id="emptyClearReviewFiltersBtn">Clear filters</button>` : ""}
+          <h3>${hasFilter ? localized("noFilterMatches", "No Records Match This Filter") : localized("emptyQueueHeading", "No Review Items Yet")}</h3>
+          <p>${message}</p>
+          ${hasFilter ? `<button class="btn btn-sm btn-secondary" type="button" id="emptyClearReviewFiltersBtn">${localized("clearFilters", "Clear filters")}</button>` : ""}
         </div>
       </td></tr>`;
       const clear = $("#emptyClearReviewFiltersBtn");
@@ -1653,8 +1903,8 @@ meta.innerHTML = [
       const ai = item.latest_ai_suggestion;
       const human = item.latest_human_decision;
       const title = item.display_title || item.title || item.pdf_display_name || item.record_id;
-      const pdfState = item.pdf_state === "deleted" ? "PDF deleted" : item.scope_type === "legacy_unknown" ? "Historical scope unknown" : "";
-      const meta = [item.authors, item.year, item.pdf_display_name, pdfState].filter(Boolean).join(" · ");
+      const pdfState = item.pdf_state === "deleted" ? localized("pdfDeleted", "PDF deleted") : item.scope_type === "legacy_unknown" ? localized("historicalScope", "Historical scope unknown") : "";
+      const meta = [item.authors, item.year, item.pdf_display_name].filter(Boolean).map(escHtml).concat(pdfState || []).join(" · ");
       const origin = item.record_origin || "";
       const reasonSelected = human && human.exclusion_reason_id ? human.exclusion_reason_id : "";
       const isFullText = item.stage === "full_text";
@@ -1664,25 +1914,25 @@ meta.innerHTML = [
         <tr data-item="${escHtml(item.item_id)}" data-stage="${escHtml(item.stage)}" data-has-human="${hasHuman}">
           <td>
             <div class="review-item-title">${escHtml(title)}</div>
-            ${meta ? `<div class="review-item-meta">${escHtml(meta)}</div>` : ""}
-            ${origin ? `<div class="review-item-meta"><span class="origin-badge ${escHtml(origin)}">${originLabel(origin)}</span></div>` : ""}
-            ${origin === "pdf_only" ? `<div class="review-origin-note">This record was created from a PDF without imported reference metadata. It is usable in the review queue and counted separately from imported database/reference records.</div>` : ""}
+            ${meta ? `<div class="review-item-meta">${meta}</div>` : ""}
+            ${origin ? `<div class="review-item-meta"><span class="origin-badge ${escHtml(origin)}">${Object.hasOwn(ORIGIN_LABELS, origin) ? localized(...ORIGIN_LABELS[origin]) : escHtml(origin)}</span></div>` : ""}
+            ${origin === "pdf_only" ? `<div class="review-origin-note">${localized("pdfOnlyExplanation", "This record was created from a PDF without imported reference metadata. It is usable in the review queue and counted separately from imported database/reference records.")}</div>` : ""}
           </td>
-          <td><span class="review-stage">${stageLabel(item.stage)}</span></td>
+          <td><span class="review-stage">${item.stage === "full_text" ? localized("fullText", "Full text") : localized("titleAbstract", "Title/abstract")}</span></td>
           <td>${statusBadge(item.status)}</td>
           <td>${renderDecisionBlock(ai, "ai")}</td>
           <td>${renderDecisionBlock(human, "human")}</td>
           <td>
-            <textarea class="input-textarea review-rationale" rows="1" placeholder="Rationale or note"></textarea>
+            <textarea class="input-textarea review-rationale" rows="1" data-i18n-placeholder="reasonPlaceholder" placeholder="${escHtml(t("reasonPlaceholder", "Rationale or note"))}"></textarea>
             <select class="input-select input-sm review-reason-select" ${isFullText ? "" : "disabled"}>
               ${reviewReasonOptions(reasonSelected)}
             </select>
-            ${isFullText ? `<div class="review-action-hint">Full-text exclusions should include a reason.</div>` : ""}
+            ${isFullText ? `<div class="review-action-hint">${localized("fullTextReasonRequired", "Full-text exclusions should include a reason.")}</div>` : ""}
             <div class="review-action-row">
-              <button class="btn btn-secondary" type="button" data-review-action="accept" ${acceptDisabled}>Finalize from suggestion</button>
-              <button class="btn btn-secondary" type="button" data-review-action="include">Include</button>
-              <button class="btn btn-danger" type="button" data-review-action="exclude">Exclude</button>
-              <button class="btn btn-secondary" type="button" data-review-action="maybe">Maybe</button>
+              <button class="btn btn-secondary" type="button" data-review-action="accept" ${acceptDisabled}>${localized("finalizeSuggestion", "Finalize from suggestion")}</button>
+              <button class="btn btn-secondary" type="button" data-review-action="include">${localized("includeAction", "Include")}</button>
+              <button class="btn btn-danger" type="button" data-review-action="exclude">${localized("excludeAction", "Exclude")}</button>
+              <button class="btn btn-secondary" type="button" data-review-action="maybe">${localized("maybe", "Maybe")}</button>
             </div>
           </td>
         </tr>
@@ -1708,7 +1958,7 @@ meta.innerHTML = [
     const reason = row.querySelector(".review-reason-select")?.value || "";
 
     if (stage === "full_text" && action === "exclude" && !reason) {
-      showToast("Choose an exclusion reason for full-text excludes.", "error");
+      showToast(t("chooseExclusionReason", "Choose an exclusion reason for full-text excludes."), "error");
       return;
     }
 
@@ -1722,15 +1972,15 @@ meta.innerHTML = [
     if (action !== "accept") body.decision = action;
     if (reason) body.exclusion_reason_id = reason;
 
-    setButtonLoading(button, true, "Saving...");
+    setButtonLoading(button, true, "saving", "Saving...");
     try {
       const resp = await api(endpoint, { method: "POST", body });
       const data = await resp.json();
       if (data.error) throw new Error(data.error);
-      showToast("Review decision saved", "success");
+      showToast(t("reviewSaved", "Review decision saved"), "success");
       await loadReviewQueue();
     } catch (e) {
-      showToast("Decision failed: " + e.message, "error");
+      showToast(t("decisionSaveFailure", "Decision failed: {message}", { message: e.message }), "error");
     }
     setButtonLoading(button, false);
   }
@@ -1773,7 +2023,7 @@ meta.innerHTML = [
       S.workspaceExports = latest ? [latest] : [];
       renderWorkspaceExports(latest, data.counts || null);
     } catch (e) {
-      $("#workspaceExportMeta").textContent = "Workspace export status unavailable.";
+      setLocalizedText($("#workspaceExportMeta"), "workspaceExportUnavailable", "Workspace export status unavailable.");
       $("#workspaceExportFiles").innerHTML = "";
     }
   }
@@ -1786,7 +2036,7 @@ meta.innerHTML = [
       S.workspaceExports = data.exports || [];
       renderWorkspaceExports(S.workspaceExports[0] || null, null);
     } catch (e) {
-      showToast("Could not load workspace exports: " + e.message, "error");
+      showToast(t("workspaceExportListError", "Could not load workspace exports: {message}", { message: e.message }), "error");
     }
   }
 
@@ -1799,23 +2049,24 @@ meta.innerHTML = [
     const aiOnly = countData.ai_only_unfinalized_suggestions ? countData.ai_only_unfinalized_suggestions.value : null;
     const activeImported = countData.active_unique_imported_references ? countData.active_unique_imported_references.value : null;
     const countText = counts
-      ? `Current PRISMA-ready count snapshot: ${formatNumber(activeImported)} active unique imported references; ${formatNumber(aiOnly)} AI-only unfinalized suggestions.`
+      ? localized("exportCountSnapshot", "Current PRISMA-ready count snapshot: {imported} active unique imported references; {ai} AI-only unfinalized suggestions.", { imported: formatNumber(activeImported), ai: formatNumber(aiOnly) })
       : "";
 
+    setLocalizedText(meta, "", "");
     if (!latest) {
-      meta.textContent = countText || "No workspace export generated yet.";
+      meta.innerHTML = countText || localized("noWorkspaceExport", "No workspace export generated yet.");
       files.innerHTML = "";
       return;
     }
 
-    meta.textContent = `Latest export: ${latest.created_at || latest.export_id}. ${countText}`;
+    meta.innerHTML = `${localized("latestExport", "Latest export: {date}.", { date: latest.created_at || latest.export_id })} ${countText}`;
     const exportId = latest.export_id || "";
     files.innerHTML = (latest.files || []).map((file) => `
       <button class="workspace-export-file" type="button"
               data-export-id="${escHtml(exportId)}"
               data-export-filename="${escHtml(file.filename)}">
         <span>${escHtml(file.filename)}</span>
-        <small>${formatNumber(file.bytes || 0)} bytes</small>
+        <small>${localized("bytes", "{size} bytes", { size: formatNumber(file.bytes || 0) })}</small>
       </button>
     `).join("");
   }
@@ -1823,19 +2074,19 @@ meta.innerHTML = [
   async function generateWorkspaceExports() {
     const btn = $("#generateWorkspaceExportsBtn");
     if (!S.workspace) {
-      showToast("Open a workspace before generating workspace exports.", "error");
+      showToast(t("workspaceExportNeedsWorkspace", "Open a workspace before generating workspace exports."), "error");
       return;
     }
-    setButtonLoading(btn, true, "Generating...");
+    setButtonLoading(btn, true, "generating", "Generating...");
     try {
       const resp = await api("/api/workspace/exports/generate", { method: "POST", body: {} });
       const data = await resp.json();
       const latest = data.export || null;
       S.workspaceExports = latest ? [latest] : [];
       renderWorkspaceExports(latest, null);
-      showToast("Workspace exports generated.", "success");
+      showToast(t("workspaceExportGenerated", "Workspace exports generated."), "success");
     } catch (e) {
-      showToast("Workspace export failed: " + e.message, "error");
+      showToast(t("workspaceExportError", "Workspace export failed: {message}", { message: e.message }), "error");
     }
     setButtonLoading(btn, false);
   }
@@ -1859,7 +2110,7 @@ meta.innerHTML = [
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      showToast("Download failed: " + e.message, "error");
+      showToast(t("downloadError", "Download failed: {message}", { message: e.message }), "error");
     }
   }
 
@@ -1895,6 +2146,17 @@ meta.innerHTML = [
     // Filter
     $("#decisionFilter").addEventListener("change", filterResults);
     $("#searchResults").addEventListener("input", filterResults);
+    $("#extractionSearchInput").addEventListener("input", filterExtractionResults);
+    $("#extractionNeedsReviewOnly").addEventListener("change", filterExtractionResults);
+    $("#extractionTableBody").addEventListener("click", (e) => {
+      if (e.target.closest("a")) {
+        e.stopPropagation();
+        return;
+      }
+      const row = e.target.closest("[data-extraction-index]");
+      if (row) showExtractionModal(S.extractionResults[Number(row.dataset.extractionIndex)], row.querySelector("button"));
+    });
+    renderExtractionResults([]);
 
     // Export buttons
     $("#exportScreeningXlsx").addEventListener("click", () => exportProcessing("screening"));
@@ -1904,9 +2166,11 @@ meta.innerHTML = [
   }
 
   async function loadResults() {
+    const workspaceId = S.workspace?.workspace_id;
     try {
       const resp = await api("/api/processing/results");
       const data = await resp.json();
+      if (workspaceId !== S.workspace?.workspace_id) return;
       renderScreeningResults(data.screening || []);
       renderExtractionResults(data.extraction || []);
       updateProcessingSummary(data.screening || []);
@@ -1917,14 +2181,35 @@ meta.innerHTML = [
     }
   }
 
+  const SCREENING_STAGE_LABELS = {
+    "Title/Abstract": ["resultAbstract", "Title/Abstract"],
+    "Full-text": ["resultFullText", "Full-text"],
+  };
+
+  function screeningStage(stage) {
+    return Object.hasOwn(SCREENING_STAGE_LABELS, stage) ? localized(...SCREENING_STAGE_LABELS[stage]) : escHtml(stage || "");
+  }
+
+  const PDF_TEXT_STATUS_LABELS = {
+    ok: ["pdfTextOk", "ok"],
+    encrypted: ["pdfTextEncrypted", "encrypted"],
+    no_extractable_text: ["pdfTextEmpty", "no_extractable_text"],
+    error: ["pdfTextError", "error"],
+    unknown: ["pdfTextUnknown", "unknown"],
+  };
+
+  function pdfTextStatus(status) {
+    return Object.hasOwn(PDF_TEXT_STATUS_LABELS, status) ? localized(...PDF_TEXT_STATUS_LABELS[status]) : escHtml(status);
+  }
+
   function renderScreeningResults(results) {
     const body = $("#screeningTableBody");
     if (!results || !results.length) {
       body.innerHTML = `<tr><td colspan="6">
         <div class="empty-state">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-          <h3>No Screening Results</h3>
-          <p>Process some PDFs or references first to see results here.</p>
+          <h3>${localized("noScreeningResults", "No Screening Results")}</h3>
+          <p>${localized("noScreeningResultsHelp", "Process some PDFs or references first to see results here.")}</p>
         </div>
       </td></tr>`;
       return;
@@ -1934,10 +2219,10 @@ meta.innerHTML = [
       const reason = r.reasoning || r.rationale || r.error || "";
       const searchText = `${filename} ${r.title || ""} ${reason}`.toLowerCase();
       return `
-      <tr data-decision="${r.decision || ""}" data-search="${escHtml(searchText)}">
+      <tr data-decision="${escHtml(r.decision || "")}" data-search="${escHtml(searchText)}">
         <td class="cell-truncate">${escHtml(filename)}</td>
         <td>${decisionBadge(r.decision)}</td>
-        <td>${escHtml(r.stage || "")}</td>
+        <td>${screeningStage(r.stage)}</td>
         <td class="cell-truncate">${escHtml(reason)}</td>
         <td style="font-family:var(--font-mono);font-size:0.8rem">${r.processing_time ? r.processing_time.toFixed(1) + "s" : "—"}</td>
         <td style="font-family:var(--font-mono);font-size:0.8rem">${formatNumber(r.api_tokens_used)}</td>
@@ -1951,37 +2236,196 @@ meta.innerHTML = [
     });
   }
 
+  const EVIDENCE_STATUSES = {
+    pass: { labelKey: "groundVerified", label: "Verified", tone: "included", verified: true },
+    pass_fragmented: { labelKey: "groundVerified", label: "Verified", tone: "included", verified: true, detailKey: "groundFragmentedDetail", detail: "Verified in multiple fragments" },
+    partial: { labelKey: "groundPartial", label: "Partial", tone: "maybe", review: true, detailKey: "groundPartialDetail", detail: "Only part of the quote could be verified" },
+    fail: { labelKey: "groundReview", label: "Needs review", tone: "excluded", review: true, detailKey: "groundFailedDetail", detail: "Quote could not be verified" },
+    language_mismatch: { labelKey: "groundReview", label: "Needs review", tone: "excluded", review: true, detailKey: "groundLanguageDetail", detail: "Quote language differs from the paper" },
+    too_short: { labelKey: "groundReview", label: "Needs review", tone: "maybe", review: true, detailKey: "groundShortDetail", detail: "Quote is too short to verify" },
+    no_excerpt: { labelKey: "groundReview", label: "Needs review", tone: "maybe", review: true, detailKey: "groundMissingDetail", detail: "No quote was supplied for this answer" },
+    not_reported: { labelKey: "groundUnreported", label: "Not reported", tone: "" },
+  };
+
+  function primaryExtractionFields(result) {
+    if (Array.isArray(result.field_order) && result.field_order.length) return result.field_order;
+    const fields = result.fields || {};
+    return Object.keys(fields).filter((name) => !(name.endsWith("_quote") && Object.hasOwn(fields, name.slice(0, -6))));
+  }
+
+  function evidenceStatus(evidence) {
+    const status = evidence?.status;
+    return Object.hasOwn(EVIDENCE_STATUSES, status) ? EVIDENCE_STATUSES[status] : { labelKey: "groundUnchecked", label: "Not checked", tone: "" };
+  }
+
+  function physicalPages(evidence) {
+    const pages = String(evidence?.matched_pages || "").split(",").map((value) => value.trim());
+    return [...new Set(pages.filter((value) => /^\d+$/.test(value)).map(Number)
+      .filter((page) => Number.isSafeInteger(page) && page > 0))];
+  }
+
+  function pdfFileUrl(filename, page) {
+    const segments = (filename || "").replace(/\\/g, "/").split("/");
+    if (segments.some((segment) => !segment || segment === "." || segment === "..")) return "";
+    const path = segments.map((segment) => encodeURIComponent(segment)).join("/");
+    return `/api/pdfs/file/${path}${page ? `#page=${page}` : ""}`;
+  }
+
+  function evidencePageLinks(result, evidence, expanded = false) {
+    const filename = result.server_filename || result.filename;
+    return physicalPages(evidence).map((page) => {
+      const url = pdfFileUrl(filename, page);
+      const [key, fallback] = expanded ? ["evidencePageExpanded", "Page {page}"] : ["evidencePage", "p. {page}"];
+      return url ? `<a class="evidence-page" data-i18n="${key}" ${translationVars({ page })} href="${escHtml(url)}" target="_blank" rel="noopener">${escHtml(t(key, fallback, { page }))}</a>` : "";
+    }).join("");
+  }
+
+  function evidenceBadge(evidence) {
+    const { labelKey, label, tone, detailKey, detail } = evidenceStatus(evidence);
+    return `<span class="status-badge evidence-status ${tone}" data-i18n="${labelKey}"${detail ? ` data-i18n-title="${detailKey}" title="${escHtml(t(detailKey, detail))}"` : ""}>${escHtml(t(labelKey, label))}</span>`;
+  }
+
+  function groundingCounts(results) {
+    const counts = { verified: 0, located: 0, locatedVerified: 0, locatedPartial: 0, review: 0, notReported: 0 };
+    for (const result of results) {
+      for (const evidence of Object.values(result.evidence_grounding || {})) {
+        const status = evidenceStatus(evidence);
+        const hasPages = physicalPages(evidence).length > 0;
+        if (status.verified) {
+          counts.verified++;
+          if (hasPages) counts.locatedVerified++;
+        } else if (evidence?.status === "partial" && hasPages) {
+          counts.locatedPartial++;
+        }
+        if (hasPages) counts.located++;
+        if (status.review) counts.review++;
+        if (evidence?.status === "not_reported") counts.notReported++;
+      }
+    }
+    return counts;
+  }
+
+  function paperEvidenceChip(result) {
+    const { verified, review, notReported } = groundingCounts([result]);
+    const total = primaryExtractionFields(result).length;
+    const status = verified || review || notReported ? localized("paperGrounding", "{verified}/{total} verified · {review} review", { verified, total, review }) : localized("noPaperGrounding", "No checks recorded");
+    return `<span class="evidence-paper-chip${review ? " evidence-paper-chip-review" : ""}">${status}</span>`;
+  }
+
+  function renderExtractionGroundingSummary(results) {
+    const { verified, located, locatedVerified, locatedPartial, review, notReported } = groundingCounts(results);
+    const pageDetail = locatedPartial > 0
+      ? ` <span class="evidence-metric-detail">${t("pagesLocatedDetail", "({verified} verified · {partial} partial)", { verified: formatNumber(locatedVerified), partial: formatNumber(locatedPartial) })}</span>`
+      : "";
+    const metrics = [
+      [t("groundVerified", "Verified"), verified, "included", "", ""],
+      [
+        t("pagesLocated", "Physical Pages Located"),
+        located,
+        "",
+        t("pagesLocatedHint", "Fields with clickable physical PDF page locations (includes verified and partial matches)"),
+        pageDetail,
+      ],
+      [t("groundReviewSummary", "Needs Review"), review, "maybe", "", ""],
+      [t("groundUnreportedSummary", "Not Reported"), notReported, "", "", ""],
+    ];
+    $("#extractionGroundingSummary").innerHTML = metrics.map(([label, count, tone, hint, extra]) =>
+      `<span class="status-badge evidence-status ${tone}"${hint ? ` title="${hint}"` : ""}>${label} <strong>${formatNumber(count)}</strong>${extra}</span>`
+    ).join("");
+  }
+
   function renderExtractionResults(results) {
+    S.extractionResults = results;
     const head = $("#extractionHead");
     const body = $("#extractionTableBody");
+    renderExtractionGroundingSummary(results);
 
-    if (!results || !results.length) {
+    if (!results.length) {
       head.innerHTML = "";
       body.innerHTML = `<tr><td>
         <div class="empty-state">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
-          <h3>No Extraction Data</h3>
-          <p>Run full-text processing on PDFs to extract data.</p>
+          <h3>${localized("noExtractionData", "No Extraction Data")}</h3>
+          <p>${localized("noExtractionDataHelp", "Run full-text processing on PDFs to extract data.")}</p>
         </div>
       </td></tr>`;
       return;
     }
 
-    const allKeys = new Set();
-    results.forEach((r) => {
-      Object.keys(r.fields || {}).forEach((k) => allKeys.add(k));
-    });
-    const keys = ["filename", ...allKeys];
+    const keys = [...new Set(results.flatMap(primaryExtractionFields))];
+    head.innerHTML = `<th scope="col" data-i18n="file">${t("file", "File")}</th>${keys.map((name) => `<th scope="col">${escHtml(name.replace(/_/g, " "))}</th>`).join("")}
+      <th scope="col" data-i18n="evidence">${t("evidence", "Evidence")}</th><th scope="col" data-i18n="inspect">${t("inspect", "Inspect")}</th>`;
 
-    head.innerHTML = keys.map((k) => `<th>${escHtml(k.replace(/_/g, " "))}</th>`).join("");
-
-    body.innerHTML = results.map((r) => {
-      const cells = keys.map((k) => {
-        const val = k === "filename" ? (r.display_filename || r.filename) : (r.fields || {})[k] || "";
-        return `<td class="cell-truncate">${escHtml(String(val))}</td>`;
+    body.innerHTML = results.map((result, index) => {
+      const filename = result.display_filename || result.filename || "";
+      const fields = result.fields || {};
+      const cells = keys.map((name) => {
+        const evidence = result.evidence_grounding?.[name];
+        if (!evidence && !Object.hasOwn(fields, name)) return "<td>—</td>";
+        return `<td${evidenceStatus(evidence).review ? ' class="extraction-cell-review"' : ""}>
+          <div class="extraction-value">${escHtml(String(fields[name] ?? "—"))}</div>
+          <div class="evidence-trace">${evidenceBadge(evidence)}${evidencePageLinks(result, evidence)}</div>
+        </td>`;
       });
-      return `<tr>${cells.join("")}</tr>`;
+      return `<tr class="extraction-row" data-extraction-index="${index}">
+        <td class="extraction-file">${filename ? escHtml(filename) : localized("paper", "Paper")}</td>${cells.join("")}
+        <td>${paperEvidenceChip(result)}</td>
+        <td><button class="btn btn-secondary btn-sm" type="button" ${filename ? `data-i18n-aria-label="inspectPaper" aria-label="${escHtml(t("inspectPaper", "Inspect {file}", { file: filename }))}" ${translationVars({ file: filename })}` : ""} data-i18n="inspect">${t("inspect", "Inspect")}</button></td>
+      </tr>`;
+    }).join("") + `<tr id="extractionNoMatches" hidden><td colspan="${keys.length + 3}">
+        <div class="empty-state"><h3>${localized("noExtractionMatches", "No matching papers")}</h3><p>${localized("noExtractionMatchesHelp", "Change the search text or turn off Needs Review Only.")}</p></div>
+      </td></tr>`;
+    filterExtractionResults();
+  }
+
+  function filterExtractionResults() {
+    const noMatches = $("#extractionNoMatches");
+    if (!noMatches) return;
+    const search = $("#extractionSearchInput").value.trim().toLowerCase();
+    const reviewOnly = $("#extractionNeedsReviewOnly").checked;
+    let visible = 0;
+    $$("#extractionTableBody [data-extraction-index]").forEach((row) => {
+      const result = S.extractionResults[Number(row.dataset.extractionIndex)];
+      const matchesReview = !reviewOnly || Object.values(result.evidence_grounding || {}).some((item) => evidenceStatus(item).review);
+      const fields = result.fields || {};
+      const fieldLabels = primaryExtractionFields(result).map((name) => name.replace(/_/g, " "));
+      const matchesSearch = !search || [result.display_filename, result.filename, ...fieldLabels, ...Object.values(fields)]
+        .some((value) => String(value ?? "").toLowerCase().includes(search));
+      row.hidden = !(matchesReview && matchesSearch);
+      if (!row.hidden) visible++;
+    });
+    noMatches.hidden = visible > 0;
+  }
+
+  function showExtractionModal(result, returnFocus) {
+    const fileUrl = pdfFileUrl(result.server_filename || result.filename);
+    const time = typeof result.processing_time === "number" ? `${result.processing_time.toFixed(2)} s` : "—";
+    const fields = result.fields || {};
+    const cards = primaryExtractionFields(result).map((name) => {
+      const evidence = result.evidence_grounding?.[name];
+      const status = evidenceStatus(evidence);
+      const answer = Object.hasOwn(fields, name) ? fields[name] ?? "—" : "—";
+      const quote = fields[`${name}_quote`];
+      const quoteMissing = ["no_excerpt", "not_reported"].includes(evidence?.status);
+      const fragments = quoteMissing || quote == null || quote === "" ? [] : String(quote).split(" ... ");
+      return `<section class="extraction-evidence-card${status.review ? " extraction-cell-review" : ""}">
+        <div class="extraction-evidence-heading"><h4>${escHtml(name.replace(/_/g, " "))}</h4>
+          <div class="evidence-trace">${evidenceBadge(evidence)}${evidencePageLinks(result, evidence, true)}</div>
+        </div>
+        ${status.detail ? `<p class="extraction-evidence-note info-muted" data-i18n="${status.detailKey}">${escHtml(t(status.detailKey, status.detail))}</p>` : ""}
+        <div class="detail-label">${localized("extractedAnswer", "Extracted answer")}</div>
+        <div class="extraction-full-answer">${escHtml(String(answer))}</div>
+        <div class="detail-label">${localized("verbatimQuote", "Verbatim quote")}</div>
+        ${fragments.length ? `<blockquote class="extraction-quote">${fragments.map((fragment) => `<p>${escHtml(fragment)}</p>`).join(`<span class="extraction-quote-gap" data-i18n-aria-label="omittedQuote" aria-label="${escHtml(t("omittedQuote", "Omitted text"))}">…</span>`)}</blockquote>` : `<p class="info-muted">${localized("noQuote", "No quote recorded.")}</p>`}
+      </section>`;
     }).join("");
+    const html = `<div class="extraction-modal-meta">
+        ${fileUrl ? `<a class="btn btn-secondary btn-sm" href="${escHtml(fileUrl)}" target="_blank" rel="noopener">${localized("openPdf", "Open PDF")}</a>` : ""}
+        <span>${localized("evidenceTime", "Processing time {time}", { time })}</span><span>${localized("evidenceTokens", "Tokens used {count}", { count: formatNumber(result.api_tokens_used) })}</span>${paperEvidenceChip(result)}
+      </div>${cards}`;
+    const title = result.display_filename || result.filename;
+    openDetailModal(title || t("extractionEvidence", "Extraction Evidence"), html, returnFocus, true);
+    if (!title) setLocalizedText($("#modalTitle"), "extractionEvidence", "Extraction Evidence");
   }
 
   function updateProcessingSummary(screening) {
@@ -2011,36 +2455,32 @@ meta.innerHTML = [
   }
 
   function showDetailModal(result) {
-    const modal = $("#detailModal");
-    const title = $("#modalTitle");
-    const body = $("#modalBody");
-
-    title.textContent = result.display_filename || result.filename || "Paper Details";
     let html = "";
 
     const fields = [
-      ["Decision", result.decision],
-      ["Stage", result.stage],
-      ["Reasoning", result.reasoning],
-      ["Notes", result.notes],
-      ["Error", result.error],
-      ["Extraction Status", result.extraction_status],
-      ["Processing Time", result.processing_time ? result.processing_time.toFixed(2) + "s" : "—"],
-      ["Tokens Used", formatNumber(result.api_tokens_used)],
-      ["Text Length", formatNumber(result.text_length)],
+      ["decision", "Decision", result.decision, decisionBadge],
+      ["stage", "Stage", result.stage, screeningStage],
+      ["reasoning", "Reasoning", result.reasoning],
+      ["notes", "Notes", result.notes],
+      ["error", "Error", result.error],
+      ["extractionStatus", "Extraction Status", result.extraction_status, pdfTextStatus],
+      ["screeningTime", "Processing Time", result.processing_time ? result.processing_time.toFixed(2) + "s" : "—"],
+      ["screeningTokens", "Tokens Used", formatNumber(result.api_tokens_used)],
+      ["textLength", "Text Length", formatNumber(result.text_length)],
     ];
 
-    fields.forEach(([label, value]) => {
+    fields.forEach(([key, label, value, render = (value) => escHtml(String(value))]) => {
       if (value) {
         html += `<div class="detail-row">
-          <div class="detail-label">${label}</div>
-          <div class="detail-value">${label === "Decision" ? decisionBadge(value) : escHtml(String(value))}</div>
+          <div class="detail-label" data-i18n="${key}">${t(key, label)}</div>
+          <div class="detail-value">${render(value)}</div>
         </div>`;
       }
     });
 
-    body.innerHTML = html;
-    modal.classList.add("open");
+    const title = result.display_filename || result.filename;
+    openDetailModal(title || t("paperDetails", "Paper Details"), html);
+    if (!title) setLocalizedText($("#modalTitle"), "paperDetails", "Paper Details");
   }
 
   async function exportProcessing(which) {
@@ -2051,7 +2491,7 @@ meta.innerHTML = [
       });
       if (!resp.ok) {
         const err = await resp.json();
-        showToast("Export failed: " + (err.error || "Unknown error"), "error");
+        showToast(t("exportFailure", "Export failed: {message}", { message: err.error || t("unknownError", "Unknown error") }), "error");
         return;
       }
       const blob = await resp.blob();
@@ -2061,23 +2501,53 @@ meta.innerHTML = [
       a.download = `${which}_results.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast("Export successful!", "success");
+      showToast(t("exportOk", "Export successful!"), "success");
     } catch (e) {
-      showToast("Export failed: " + e.message, "error");
+      showToast(t("exportFailure", "Export failed: {message}", { message: e.message }), "error");
     }
   }
 
   // ═══════════════════════════════════════════════════════════════════════
   // Modal
   // ═══════════════════════════════════════════════════════════════════════
+  let modalReturnFocus = null;
+
+  function openDetailModal(title, content, returnFocus = document.activeElement, expanded = false) {
+    const modal = $("#detailModal");
+    setLocalizedText($("#modalTitle"), "", title);
+    $("#modalBody").innerHTML = content;
+    $("#modalBody").scrollTop = 0;
+    modal.querySelector(".modal").classList.toggle("modal-extraction", expanded);
+    modalReturnFocus = returnFocus;
+    modal.classList.add("open");
+    $("#modalClose").focus();
+  }
+
   function initModal() {
     const modal = $("#detailModal");
-    $("#modalClose").addEventListener("click", () => modal.classList.remove("open"));
+    const close = () => {
+      modal.classList.remove("open");
+      modalReturnFocus?.focus();
+      modalReturnFocus = null;
+    };
+    $("#modalClose").addEventListener("click", close);
     modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.classList.remove("open");
+      if (e.target === modal) close();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") modal.classList.remove("open");
+      if (!modal.classList.contains("open")) return;
+      if (e.key === "Escape") close();
+      if (e.key !== "Tab") return;
+      const focusable = [...modal.querySelectorAll("button:not(:disabled), a[href]")];
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     });
   }
 
@@ -2105,36 +2575,62 @@ meta.innerHTML = [
       if (data.screening_criteria) {
         $("#screenCriteria").value = data.screening_criteria;
       }
+      if (S.fieldSpecsRevision === 0 && Array.isArray(data.extraction_field_specs)) {
+        S.fieldSpecs = data.extraction_field_specs.filter((spec) => typeof spec?.name === "string" && spec.name.trim())
+          .map(({ name, include, exclude }) => ({
+            name: name.trim(),
+            include: typeof include === "string" ? include : "",
+            exclude: typeof exclude === "string" ? exclude : "",
+          }));
+        $("#extractionFields").value = S.fieldSpecs.map(({ name }) => name).join("\n");
+        renderFieldSpecs();
+      }
     } catch (e) { /* no saved settings */ }
   }
 
-  // Save settings on provider/model change
-  function autoSaveSettings() {
-    const save = () => {
-      const body = {
-        provider: $("#providerSelect").value,
-        model: $("#modelSelect").value,
-        custom_model: ($("#customModelInput").value || "").trim(),
-        base_url: $("#baseUrlInput").value,
-        screening_criteria: $("#screenCriteria").value,
-      };
-      api("/api/settings", { method: "POST", body }).catch(() => {});
+  let settingsSaveTimer = null;
+  let settingsSaveRequest = Promise.resolve();
+
+  function queueSettingsSave() {
+    clearTimeout(settingsSaveTimer);
+    settingsSaveTimer = setTimeout(flushSettingsSave, 300);
+  }
+
+  function flushSettingsSave(keepalive = false) {
+    if (settingsSaveTimer === null) return;
+    clearTimeout(settingsSaveTimer);
+    settingsSaveTimer = null;
+    const body = {
+      provider: $("#providerSelect").value,
+      model: $("#modelSelect").value,
+      custom_model: ($("#customModelInput").value || "").trim(),
+      base_url: $("#baseUrlInput").value,
+      screening_criteria: $("#screenCriteria").value,
+      extraction_field_specs: S.fieldSpecs.map((spec) => ({ ...spec })),
     };
-    $("#providerSelect").addEventListener("change", save);
-    $("#modelSelect").addEventListener("change", save);
-    $("#customModelInput").addEventListener("blur", save);
-    $("#screenCriteria").addEventListener("blur", save);
+    settingsSaveRequest = settingsSaveRequest.then(() =>
+      api("/api/settings", { method: "POST", body, keepalive })
+    ).catch(() => {});
+  }
+
+  function autoSaveSettings() {
+    $("#providerSelect").addEventListener("change", queueSettingsSave);
+    $("#modelSelect").addEventListener("change", queueSettingsSave);
+    $("#customModelInput").addEventListener("blur", queueSettingsSave);
+    $("#screenCriteria").addEventListener("blur", queueSettingsSave);
+    $("#extractionFields").addEventListener("change", () => flushSettingsSave());
+    $("#fieldGuidanceList").addEventListener("change", () => flushSettingsSave());
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushSettingsSave(true);
+    });
   }
 
   // ═══════════════════════════════════════════════════════════════════════
-  // Enhance buttons — use the user's LLM to improve criteria/prompts/fields
+  // Enhance buttons — use the user's LLM to improve screening criteria and prompts
   // ═══════════════════════════════════════════════════════════════════════
   function initEnhanceButtons() {
     // Each .btn-enhance carries data-target (textarea id) and data-type (api field type)
     $$(".btn-enhance").forEach((btn) => {
-      // Store per-button original text so we can restore it
-      btn.dataset.origLabel = btn.innerHTML;
-
       // Revert buttons
       const barId = btn.dataset.target + "RevertBar";
       const bar   = $(`#${barId}`);
@@ -2162,7 +2658,7 @@ meta.innerHTML = [
 
         const content = ta.value.trim();
         if (!content) {
-          showToast("Write something first — the field is empty.", "error");
+          showToast(t("enhanceEmpty", "Write something first — the field is empty."), "error");
           return;
         }
 
@@ -2173,7 +2669,7 @@ meta.innerHTML = [
         const baseUrl  = $("#baseUrlInput").value.trim();
 
         if (!provider || !apiKey) {
-          showToast("Set up your AI provider in Stage 1 first.", "error");
+          showToast(t("enhanceConfigRequired", "Set up your AI provider in Stage 1 first."), "error");
           return;
         }
 
@@ -2182,8 +2678,7 @@ meta.innerHTML = [
         if (revertBar) revertBar.style.display = "none";
 
         // Loading state
-        btn.disabled = true;
-        btn.innerHTML = `<span class="spinner"></span> Enhancing…`;
+        setButtonLoading(btn, true, "enhancing", "Enhancing…");
         ta.classList.add("enhancing");
 
         try {
@@ -2206,15 +2701,14 @@ meta.innerHTML = [
           ta.dispatchEvent(new Event("input", { bubbles: true }));
 
           if (revertBar) revertBar.style.display = "flex";
-          showToast("Content enhanced successfully!", "success");
+          showToast(t("enhanceOk", "Content enhanced successfully!"), "success");
         } catch (e) {
           // Restore original on failure
           ta.value = ta.dataset.enhanceOrig || ta.value;
-          showToast("Enhance failed: " + e.message, "error");
+          showToast(t("enhanceError", "Enhance failed: {message}", { message: e.message }), "error");
         } finally {
           ta.classList.remove("enhancing");
-          btn.disabled = false;
-          btn.innerHTML = btn.dataset.origLabel;
+          setButtonLoading(btn, false);
         }
       });
     });
@@ -2263,7 +2757,10 @@ meta.innerHTML = [
           panel.classList.add("active");
           // scroll content area to top
           const content = $("#helpContent");
-          if (content) content.scrollTop = 0;
+          if (content) {
+            content.dataset.topic = topic;
+            content.scrollTop = 0;
+          }
         }
       });
     });
@@ -2272,7 +2769,23 @@ meta.innerHTML = [
   // ═══════════════════════════════════════════════════════════════════════
   // Init
   // ═══════════════════════════════════════════════════════════════════════
+  function initLanguage() {
+    const i18n = globalThis.SLR_I18N;
+    if (!i18n) return;
+    $("#langToggleBtn")?.addEventListener("click", () => {
+      i18n.setLang(i18n.getLang() === "zh" ? "en" : "zh");
+    });
+    i18n.onChange(() => {
+      renderExtractionGroundingSummary(S.extractionResults);
+      if (!S.workspace) return;
+      renderWorkspaceProgress();
+      if (S.lastQueueMeta) renderReviewQueueContext(S.lastQueueMeta);
+    });
+    i18n.applyTranslations();
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
+    initLanguage();
     initStages();
     initWorkspace();
     initConfigHandlers();
@@ -2282,6 +2795,7 @@ initRefUpload();
     initRefListControls();
     initScreening();
     initPdfUpload();
+    initFieldGuidance();
     initProcessing();
     initResults();
     initModal();

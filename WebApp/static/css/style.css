@@ -332,7 +332,7 @@ body {
   gap: var(--sp-2);
 }
 .workspace-progress-stat,
-.import-summary-grid span {
+.import-summary-grid > span {
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--paper);
@@ -1148,7 +1148,7 @@ body {
 .import-summary-grid {
   margin-bottom: var(--sp-3);
 }
-.import-summary-grid span {
+.import-summary-grid > span {
   color: var(--ink-soft);
   font-size: 0.82rem;
 }
@@ -1686,6 +1686,188 @@ body {
   color: var(--ink);
 }
 
+/* Extraction field definitions and evidence */
+.field-guidance-panel {
+  margin-bottom: var(--sp-5);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--paper);
+}
+
+.field-guidance-panel h3,
+.extraction-grounding h4 {
+  color: var(--navy);
+  font: 600 1.05rem var(--font-display);
+  margin-bottom: var(--sp-2);
+}
+
+.field-guidance-list {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.field-guidance-list:not(:empty),
+.field-guidance-warnings {
+  margin-top: var(--sp-3);
+}
+
+.field-guidance-card,
+.extraction-evidence-card {
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--paper-raised);
+}
+
+.field-guidance-heading,
+.field-guidance-confirm,
+.extraction-evidence-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.field-guidance-heading h4,
+.extraction-evidence-heading h4,
+#detailModal .modal-header h3 {
+  overflow-wrap: anywhere;
+}
+
+.field-guidance-boundaries {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.field-guidance-boundaries label,
+.extraction-toolbar label {
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.field-guidance-boundaries textarea {
+  display: block;
+  margin-top: var(--sp-1);
+}
+
+.field-guidance-confirm {
+  border-top: 1px solid var(--border);
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+}
+
+.field-guidance-confirm .status-badge,
+.evidence-status {
+  text-transform: none;
+  white-space: normal;
+}
+
+.field-guidance-warnings,
+.extraction-persistence {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--flag-border);
+  border-radius: var(--r-md);
+  background: var(--flag-bg);
+  color: var(--flag);
+  font-size: 0.84rem;
+}
+
+.field-guidance-warnings ul { margin: var(--sp-1) 0 0 var(--sp-5); }
+
+.extraction-grounding,
+.extraction-toolbar {
+  margin: var(--sp-4) 0;
+}
+
+.extraction-grounding-summary,
+.extraction-toolbar,
+.extraction-review-toggle,
+.evidence-trace,
+.extraction-modal-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.extraction-grounding-summary .status-badge { padding: var(--sp-1) var(--sp-2); }
+.extraction-grounding-summary strong { margin-left: var(--sp-1); }
+.evidence-metric-detail { font-weight: 400; color: var(--ink-soft); }
+.extraction-toolbar .input-text { width: min(100%, 22rem); }
+.extraction-review-toggle { cursor: pointer; }
+.extraction-row { cursor: pointer; }
+#extractionTable th,
+#extractionTable td {
+  padding: var(--sp-2) var(--sp-3);
+}
+#extractionTable td { vertical-align: top; }
+#extractionTable th:last-child,
+#extractionTable td:last-child,
+#extractionTable td:last-child .btn {
+  white-space: nowrap;
+}
+.extraction-file { min-width: 8.5rem; max-width: 14rem; overflow-wrap: anywhere; }
+
+.extraction-value {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  min-width: 8.8rem;
+  max-width: 18rem;
+  margin-bottom: var(--sp-1);
+}
+
+.extraction-cell-review {
+  background: var(--flag-bg);
+  box-shadow: inset 2px 0 var(--flag-border);
+}
+
+.evidence-page,
+.evidence-paper-chip {
+  display: inline-block;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--navy-soft);
+  color: var(--navy);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.evidence-page { text-decoration: underline; text-underline-offset: 2px; }
+.evidence-page:hover { background: var(--navy-focus); }
+.evidence-paper-chip-review { color: var(--flag); background: var(--flag-bg); border-color: var(--flag-border); }
+.modal.modal-extraction { max-width: 960px; }
+.extraction-modal-meta { color: var(--ink-soft); margin-bottom: var(--sp-4); }
+.extraction-evidence-card + .extraction-evidence-card { margin-top: var(--sp-3); }
+.extraction-evidence-heading { margin-bottom: var(--sp-2); }
+.extraction-evidence-note { margin-bottom: var(--sp-2); }
+.extraction-full-answer { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: var(--sp-3); }
+
+.extraction-quote {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--lamp);
+  background: var(--paper);
+  font-family: var(--font-display);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.extraction-quote-gap { display: block; color: var(--ink-muted); }
+
+@media (max-width: 640px) {
+  .field-guidance-boundaries { grid-template-columns: minmax(0, 1fr); }
+  .modal-extraction .modal-header,
+  .modal-extraction .modal-body { padding-inline: var(--sp-3); }
+}
+
 
 /* ═══════════════════════════════════════════════════════════════════════
    PROVIDER INFO
@@ -2004,6 +2186,34 @@ body {
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
+.lang-toggle {
+  white-space: nowrap;
+}
+
+.lang-toggle[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.lang-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+html[lang="zh-CN"] .stage-label,
+html[lang="zh-CN"] .workspace :is(.btn, .data-table th) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .topbar-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--sp-2) var(--sp-3);
+  }
+}
+
 .btn-help-trigger:hover {
   background: rgba(255, 255, 255, 0.18);
   border-color: rgba(255, 255, 255, 0.35);
@@ -2315,6 +2525,20 @@ body {
   display: none;
 }
 .help-topic.active {
+  display: block;
+}
+
+.help-language-notice {
+  display: none;
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--border-strong);
+  color: var(--ink-soft);
+  background: var(--paper);
+  font-size: 0.82rem;
+}
+
+html[lang="zh-CN"] .help-content[data-topic]:not([data-topic="quickstart"]) .help-language-notice {
   display: block;
 }
 

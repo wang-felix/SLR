@@ -6,6 +6,7 @@ Wraps the existing systematic review automation engine for browser-based access.
 import os
 import sys
 import json
+import re
 import time
 import uuid
 import shutil
@@ -16,6 +17,10 @@ from datetime import datetime
 from dataclasses import asdict
 from functools import wraps
 from urllib.parse import urlsplit
+
+# Parent directory contains the core modules
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from atomic_files import atomic_write_text
 from url_privacy import redact_url
 
@@ -23,9 +28,7 @@ from flask import (
     Flask, render_template, request, jsonify, send_file, Response, stream_with_context
 )
 
-# Parent directory contains the core modules
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
+import extraction_schema
 from llm_interface import LLMManager, test_provider_connection
 from ingestion import (
     parse_references, deduplicate, AbstractScreener,
@@ -475,6 +478,81 @@ def api_enhance():
     finally:
         if llm is not None:
             llm.close()
+
+
+_GUIDANCE_LOCAL_PATH = re.compile(
+    r"(?<![\w:/\\])(?:"
+    r"\"(?:file://|[A-Za-z]:[/\\]|\\\\|/(?!/)[^/\"\r\n]+/)[^\"\r\n]+\"|"
+    r"'(?:file://|[A-Za-z]:[/\\]|\\\\|/(?!/)[^/'\r\n]+/)[^'\r\n]+'|"
+    r"(?:file://|/(?!/)[^\s/\"'<>()\[\],;]+/)[^\s\"'<>()\[\],;]+|"
+    r"(?:[A-Za-z]:[/\\]|\\\\)[^\r\n\"'<>()\[\],;]+)"
+)
+
+
+@app.route("/api/extraction/guidance", methods=["POST"])
+def api_extraction_guidance():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "A JSON object is required."}), 400
+
+    fields = payload.get("fields")
+    if isinstance(fields, str):
+        fields = [line for line in fields.splitlines() if line.strip()]
+    if isinstance(fields, list):
+        fields = [{"name": field} if isinstance(field, str) else field for field in fields]
+    try:
+        specs = extraction_schema.normalize_field_specs(fields, require_include=False)
+    except ValueError:
+        return jsonify({"error": "Enter at least one field with a unique, non-empty name and text definitions."}), 400
+
+    provider = payload.get("provider")
+    if not isinstance(provider, str):
+        return jsonify({"error": "Select a supported AI provider in Stage 1."}), 400
+    provider = provider.strip()
+    try:
+        profile = LLMManager.get_provider_profile(provider)
+    except ValueError:
+        return jsonify({"error": "Select a supported AI provider in Stage 1."}), 400
+
+    options = {}
+    for name in ("api_key", "model", "base_url", "screening_criteria", "review_question"):
+        value = payload.get(name)
+        if value is not None and not isinstance(value, str):
+            return jsonify({"error": f"{name} must be text."}), 400
+        options[name] = (value or "").strip()
+
+    api_key = options["api_key"]
+    if profile.get("requires_api_key") is True and not api_key:
+        return jsonify({"error": "Enter an API key for this provider in Stage 1."}), 400
+
+    def public_value(value):
+        if isinstance(value, str):
+            if api_key:
+                value = value.replace(api_key, "[redacted]")
+            return _GUIDANCE_LOCAL_PATH.sub("[local path]", redact_url(value))
+        if isinstance(value, dict):
+            return {key: public_value(item) for key, item in value.items()
+                    if key.lower() not in {"api_key", "apikey", "authorization"}}
+        if isinstance(value, list):
+            return [public_value(item) for item in value]
+        return value
+
+    kwargs = {"base_url": options["base_url"]} if options["base_url"] else {}
+    try:
+        llm = LLMManager(provider, api_key, options["model"], **kwargs)
+        try:
+            result = extraction_schema.generate_field_guidance(
+                llm, specs,
+                screening_criteria=options["screening_criteria"],
+                review_question=options["review_question"],
+            )
+        finally:
+            llm.close()
+        return jsonify(public_value({key: result[key] for key in ("fields", "warnings", "tokens", "usage")}))
+    except ValueError:
+        return jsonify({"error": "Could not generate valid guidance. Check the field names and provider settings."}), 400
+    except Exception:
+        return jsonify({"error": "Could not generate field guidance. Check the provider connection and retry."}), 500
 
 
 @app.route("/api/provider/test", methods=["POST"])

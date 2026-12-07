@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SLR Assistant — Systematic Literature Review</title>
+  <title data-i18n="appTitle">SLR Assistant — Systematic Literature Review</title>
   <meta name="description" content="AI-powered systematic literature review automation for researchers.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📄</text></svg>">
 
@@ -20,33 +20,34 @@
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-mark">SLR</span>
-        <span class="brand-text">Systematic Review</span>
+        <span class="brand-text" data-i18n="brand">Systematic Review</span>
       </div>
       <div class="topbar-actions">
-        <button class="btn-help-trigger" id="helpTrigger" title="Help & Guide">
+        <button class="btn-help-trigger" id="helpTrigger" data-i18n-title="helpTitle" title="Help & Guide">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-          Guide
+          <span data-i18n="guide">Guide</span>
         </button>
+        <button class="btn-help-trigger lang-toggle" id="langToggleBtn" type="button" aria-pressed="false" aria-label="Switch to Simplified Chinese" data-i18n-aria-label="languageSwitchHint"><span data-i18n="languageSwitch" lang="zh-CN">简体中文</span></button>
         <div class="connection-status" id="connStatus">
           <span class="status-dot" id="statusDot"></span>
-          <span class="status-text" id="statusText">Not connected</span>
+          <span class="status-text" id="statusText" data-i18n="disconnected">Not connected</span>
         </div>
       </div>
     </div>
   </header>
 
-<section class="workspace-bar" aria-label="Workspace">
+<section class="workspace-bar" data-i18n-aria-label="workspace" aria-label="Workspace">
     <div class="workspace-bar-inner workspace-bar-compact">
       <div class="workspace-state">
-        <span class="workspace-mode-pill" id="workspaceModePill">Legacy Mode</span>
-        <span class="workspace-state-label" id="workspaceName">No workspace open</span>
-        <span class="workspace-state-meta" id="workspaceMeta">One-off run, not a persistent review project</span>
-        <span class="workspace-state-meta" id="workspaceReviewTitle">Review title: not saved</span>
+        <span class="workspace-mode-pill" id="workspaceModePill" data-i18n="legacyMode">Legacy Mode</span>
+        <span class="workspace-state-label" id="workspaceName" data-i18n="noWorkspace">No workspace open</span>
+        <span class="workspace-state-meta" id="workspaceMeta" data-i18n="legacyModeNote">One-off run, not a persistent review project</span>
+        <span class="workspace-state-meta" id="workspaceReviewTitle" data-i18n="noReviewTitle">Review title: not saved</span>
       </div>
       <div class="workspace-bar-actions">
-        <button class="workspace-btn secondary" id="closeWorkspaceBtn" type="button" title="Close workspace" disabled>
+        <button class="workspace-btn secondary" id="closeWorkspaceBtn" type="button" data-i18n-title="closeWorkspace" title="Close workspace" disabled>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-          Close workspace
+          <span data-i18n="closeWorkspace">Close workspace</span>
         </button>
       </div>
     </div>
@@ -58,22 +59,22 @@
   <nav class="stage-nav" id="stageNav">
     <button class="stage-tab active" data-stage="configure">
       <span class="stage-num">1</span>
-      <span class="stage-label">Configure</span>
+      <span class="stage-label" data-i18n="stageConfigure">Configure</span>
     </button>
     <span class="stage-arrow">→</span>
     <button class="stage-tab" data-stage="ingest">
       <span class="stage-num">2</span>
-      <span class="stage-label">Import</span>
+      <span class="stage-label" data-i18n="stageImport">Import</span>
     </button>
     <span class="stage-arrow">→</span>
     <button class="stage-tab" data-stage="process">
       <span class="stage-num">3</span>
-      <span class="stage-label">PDFs &amp; Processing</span>
+      <span class="stage-label" data-i18n="stageProcess">PDFs &amp; Processing</span>
     </button>
     <span class="stage-arrow">→</span>
     <button class="stage-tab" data-stage="results">
       <span class="stage-num">4</span>
-      <span class="stage-label">Review Queue &amp; Exports</span>
+      <span class="stage-label" data-i18n="stageResults">Review Queue &amp; Exports</span>
     </button>
   </nav>
 
@@ -82,157 +83,157 @@
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <main class="workspace">
 
-<section class="workspace-start" id="workspaceOnboarding" aria-label="Workspace start">
+<section class="workspace-start" id="workspaceOnboarding" data-i18n-aria-label="workspaceStart" aria-label="Workspace start">
       <div class="workspace-start-header">
-        <h1>Start a Review Project</h1>
-        <p class="workspace-start-lead">Workspaces save your references, PDFs, AI suggestions, human decisions, exports, and audit history locally on this computer.</p>
-        <p class="workspace-start-lead-sub">You only need to enter a review title. SLR Assistant creates a safe local folder for you — no manual path entry required.</p>
+        <h1 data-i18n="startProject">Start a Review Project</h1>
+        <p class="workspace-start-lead" data-i18n="startProjectLead">Workspaces save your references, PDFs, AI suggestions, human decisions, exports, and audit history locally on this computer.</p>
+        <p class="workspace-start-lead-sub" data-i18n="startProjectPath">You only need to enter a review title. SLR Assistant creates a safe local folder for you — no manual path entry required.</p>
       </div>
 
       <div class="workspace-start-actions">
-        <button class="btn btn-primary btn-lg" id="startNewWorkspaceBtn" type="button">+ New Workspace</button>
-        <button class="btn btn-secondary btn-lg" id="startOpenWorkspaceBtn" type="button">Open Existing Workspace</button>
-        <button class="btn btn-secondary btn-lg" id="continueLegacyBtn" type="button">Continue Without Workspace</button>
+        <button class="btn btn-primary btn-lg" id="startNewWorkspaceBtn" type="button" data-i18n="newWorkspace">+ New Workspace</button>
+        <button class="btn btn-secondary btn-lg" id="startOpenWorkspaceBtn" type="button" data-i18n="openExistingWorkspace">Open Existing Workspace</button>
+        <button class="btn btn-secondary btn-lg" id="continueLegacyBtn" type="button" data-i18n="continueLegacy">Continue Without Workspace</button>
       </div>
 
       <div class="workspace-start-grid">
         <div class="workspace-start-section">
-          <h2>Create or Open a Workspace</h2>
-          <p>Choose <strong>+ New Workspace</strong> to start a persistent review, or pick a recent workspace below. Workspace Mode keeps everything saved locally for this review project.</p>
+          <h2 data-i18n="createOrOpenWorkspace">Create or Open a Workspace</h2>
+          <p data-i18n-html="createOrOpenNote">Choose <strong>+ New Workspace</strong> to start a persistent review, or pick a recent workspace below. Workspace Mode keeps everything saved locally for this review project.</p>
 
           <!-- New workspace form (hidden until "+ New Workspace" clicked) -->
           <div class="workspace-form" id="newWorkspaceForm" style="display:none">
             <div class="form-group">
-              <label for="reviewTitleInput">Review title</label>
-              <input type="text" id="reviewTitleInput" class="input-text" placeholder="e.g. AI-assisted screening of cardiovascular outcomes" autocomplete="off">
+              <label for="reviewTitleInput" data-i18n="reviewTitle">Review title</label>
+              <input type="text" id="reviewTitleInput" class="input-text" data-i18n-placeholder="reviewTitleHint" placeholder="e.g. AI-assisted screening of cardiovascular outcomes" autocomplete="off">
             </div>
             <div class="form-row">
               <div class="form-group form-half">
-                <label for="reviewTypeSelect">Review type</label>
+                <label for="reviewTypeSelect" data-i18n="reviewType">Review type</label>
                 <select id="reviewTypeSelect" class="input-select">
-                  <option value="systematic_review">Systematic review</option>
-                  <option value="scoping_review">Scoping review</option>
-                  <option value="other">Other</option>
+                  <option value="systematic_review" data-i18n="systematicReview">Systematic review</option>
+                  <option value="scoping_review" data-i18n="scopingReview">Scoping review</option>
+                  <option value="other" data-i18n="otherReview">Other</option>
                 </select>
               </div>
               <div class="form-group form-half">
-                <label for="reviewerNameInput">Reviewer name (optional)</label>
-                <input type="text" id="reviewerNameInput" class="input-text" placeholder="Your name" autocomplete="off">
+                <label for="reviewerNameInput" data-i18n="reviewerName">Reviewer name (optional)</label>
+                <input type="text" id="reviewerNameInput" class="input-text" data-i18n-placeholder="reviewerNameHint" placeholder="Your name" autocomplete="off">
               </div>
             </div>
             <div class="form-group">
-              <label for="reviewQuestionInput">Review question (optional)</label>
-              <textarea id="reviewQuestionInput" class="input-textarea" rows="2" placeholder="What question should this review answer?"></textarea>
+              <label for="reviewQuestionInput" data-i18n="reviewQuestion">Review question (optional)</label>
+              <textarea id="reviewQuestionInput" class="input-textarea" rows="2" data-i18n-placeholder="reviewQuestionHint" placeholder="What question should this review answer?"></textarea>
             </div>
             <details class="workspace-advanced">
-              <summary>Advanced location (manual folder path)</summary>
+              <summary data-i18n="advancedLocation">Advanced location (manual folder path)</summary>
               <div class="workspace-advanced-body">
-                <p>By default your workspace is saved in <code>SLR Assistant Workspaces</code> inside your home folder. Use this section only if you need a specific folder on this computer.</p>
-                <input type="text" id="workspacePathInput" class="workspace-input" placeholder="Workspace folder path" autocomplete="off" spellcheck="false">
-                <input type="text" id="workspaceNameInput" class="workspace-name-input" placeholder="Workspace name (optional)" autocomplete="off" spellcheck="false">
+                <p data-i18n-html="advancedLocationNote">By default your workspace is saved in <code>SLR Assistant Workspaces</code> inside your home folder. Use this section only if you need a specific folder on this computer.</p>
+                <input type="text" id="workspacePathInput" class="workspace-input" data-i18n-placeholder="workspacePath" placeholder="Workspace folder path" autocomplete="off" spellcheck="false">
+                <input type="text" id="workspaceNameInput" class="workspace-name-input" data-i18n-placeholder="workspaceName" placeholder="Workspace name (optional)" autocomplete="off" spellcheck="false">
               </div>
             </details>
             <div class="form-actions">
-              <button class="btn btn-primary" id="createWorkspaceBtn" type="button">Create workspace</button>
+              <button class="btn btn-primary" id="createWorkspaceBtn" type="button" data-i18n="createWorkspace">Create workspace</button>
             </div>
           </div>
 
           <!-- Open existing: recent cards (shown by default) + advanced manual path -->
           <div class="workspace-open-area" id="openWorkspaceArea">
-            <h3>Recent Workspaces</h3>
+            <h3 data-i18n="recentWorkspaces">Recent Workspaces</h3>
             <div id="recentWorkspaceCards" class="recent-workspace-cards"></div>
             <details class="workspace-advanced">
-              <summary>Advanced: choose a folder manually</summary>
+              <summary data-i18n="chooseWorkspaceFolder">Advanced: choose a folder manually</summary>
               <div class="workspace-advanced-body">
-                <p>Choose the folder that contains <code>workspace.sqlite3</code> and <code>workspace.json</code>.</p>
-                <input type="text" id="openWorkspacePathInput" class="workspace-input" placeholder="Workspace folder path" autocomplete="off" spellcheck="false">
-                <button class="btn btn-secondary" id="openWorkspaceBtn" type="button">Open workspace</button>
+                <p data-i18n-html="chooseWorkspaceFolderNote">Choose the folder that contains <code>workspace.sqlite3</code> and <code>workspace.json</code>.</p>
+                <input type="text" id="openWorkspacePathInput" class="workspace-input" data-i18n-placeholder="workspacePath" placeholder="Workspace folder path" autocomplete="off" spellcheck="false">
+                <button class="btn btn-secondary" id="openWorkspaceBtn" type="button" data-i18n="openWorkspace">Open workspace</button>
               </div>
             </details>
           </div>
         </div>
 
         <div class="workspace-start-side">
-          <h2>Continue Without Workspace</h2>
-          <p>Use this for a quick one-off run. It is not a persistent review project.</p>
-          <p class="workspace-mode-explain"><strong>Workspace Mode</strong> saves your references, PDFs, AI suggestions, human decisions, exports, and audit history locally on this computer. <strong>Legacy Mode</strong> is a quick one-off run and review progress is not kept as a workspace.</p>
+          <h2 data-i18n="continueLegacy">Continue Without Workspace</h2>
+          <p data-i18n="continueLegacyNote">Use this for a quick one-off run. It is not a persistent review project.</p>
+          <p class="workspace-mode-explain" data-i18n-html="workspaceModes"><strong>Workspace Mode</strong> saves your references, PDFs, AI suggestions, human decisions, exports, and audit history locally on this computer. <strong>Legacy Mode</strong> is a quick one-off run and review progress is not kept as a workspace.</p>
         </div>
       </div>
 
-      <div class="workspace-onboarding-note">No workspace is open. Create or open a workspace to save your review progress. Workspace data is stored locally on this computer. SLR Assistant does not replace human reviewers; AI suggestions must be checked before use.</div>
-      <button class="btn btn-sm btn-secondary" id="workspaceOnboardingFocusBtn" type="button" style="display:none">Set up workspace</button>
+      <div class="workspace-onboarding-note" data-i18n="onboardingNote">No workspace is open. Create or open a workspace to save your review progress. Workspace data is stored locally on this computer. SLR Assistant does not replace human reviewers; AI suggestions must be checked before use.</div>
+      <button class="btn btn-sm btn-secondary" id="workspaceOnboardingFocusBtn" type="button" style="display:none" data-i18n="setupWorkspace">Set up workspace</button>
       <select id="workspaceRecentSelect" class="workspace-select" style="display:none" aria-hidden="true">
-        <option value="">Recent</option>
+        <option value="" data-i18n="recent">Recent</option>
       </select>
     </section>
 
-    <section class="workspace-progress-panel" id="workspaceProgressPanel" aria-label="Workspace progress" style="display:none">
+    <section class="workspace-progress-panel" id="workspaceProgressPanel" data-i18n-aria-label="workspaceProgressArea" aria-label="Workspace progress" style="display:none">
       <div class="workspace-progress-header">
         <div>
-          <h2>Workspace Progress</h2>
-          <p id="workspaceProgressHelp">Persistent project counts from the local workspace database.</p>
+          <h2 data-i18n="workspaceProgress">Workspace Progress</h2>
+          <p id="workspaceProgressHelp" data-i18n="workspaceProgressHelp">Persistent project counts from the local workspace database.</p>
         </div>
-        <span class="workspace-local-pill">Saved locally</span>
+        <span class="workspace-local-pill" data-i18n="savedLocally">Saved locally</span>
       </div>
       <div class="workspace-progress-grid" id="workspaceProgressGrid"></div>
       <div class="workspace-empty-list" id="workspaceProgressEmptyStates"></div>
       <div class="workspace-progress-copy">
-        Workspace data is stored locally on this computer. PDF-only records were created from PDFs without imported reference metadata. They are usable in the review queue and counted separately from imported database/reference records.
+        <span data-i18n="workspaceProgressCopy">Workspace data is stored locally on this computer. PDF-only records were created from PDFs without imported reference metadata. They are usable in the review queue and counted separately from imported database/reference records.</span>
       </div>
     </section>
 
     <!-- ─── Stage 1: Configure ─────────────────────────────────────── -->
     <section class="stage active" id="stage-configure">
       <div class="stage-header">
-        <h1>Configure AI Provider</h1>
-        <p class="stage-desc">Select your AI provider and test the connection before proceeding.</p>
+        <h1 data-i18n="configureProvider">Configure AI Provider</h1>
+        <p class="stage-desc" data-i18n="configureProviderDesc">Select your AI provider and test the connection before proceeding.</p>
       </div>
 
       <div class="card-grid">
         <div class="card">
-          <h2 class="card-title">Provider Settings</h2>
+          <h2 class="card-title" data-i18n="providerSettings">Provider Settings</h2>
           <div class="form-group">
-            <label for="providerSelect">AI Provider</label>
+            <label for="providerSelect" data-i18n="aiProvider">AI Provider</label>
             <select id="providerSelect" class="input-select"></select>
           </div>
           <div class="form-group">
-            <label for="apiKeyInput">API Key</label>
+            <label for="apiKeyInput" data-i18n="apiKey">API Key</label>
             <div class="input-row">
               <input type="password" id="apiKeyInput" class="input-text" placeholder="sk-...">
-              <button class="btn-icon" id="toggleKeyBtn" title="Show/hide key" type="button">
+              <button class="btn-icon" id="toggleKeyBtn" data-i18n-title="showKey" title="Show/hide key" type="button">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               </button>
             </div>
           </div>
           <div class="form-group">
-            <label for="modelSelect">Model</label>
+            <label for="modelSelect" data-i18n="model">Model</label>
             <select id="modelSelect" class="input-select"></select>
             <div class="custom-model-row" id="customModelRow">
               <div class="custom-model-input-wrap">
                 <input type="text" id="customModelInput" class="input-text input-mono"
-                  placeholder="Type a custom model ID to override, e.g. gpt-5.5, gpt-5.4-mini, llama3.3 …"
+                  data-i18n-placeholder="customModelHint" placeholder="Type a custom model ID to override, e.g. gpt-5.5, gpt-5.4-mini, llama3.3 …"
                   autocomplete="off" spellcheck="false">
-                <button class="custom-model-clear" id="customModelClear" title="Clear custom model" type="button" style="display:none">×</button>
+                <button class="custom-model-clear" id="customModelClear" data-i18n-title="clearCustomModel" title="Clear custom model" type="button" style="display:none">×</button>
               </div>
               <p class="custom-model-hint" id="customModelHint">
-                Custom ID overrides the dropdown above — useful for newly released models not yet in the list.
+                <span data-i18n="customModelNote">Custom ID overrides the dropdown above — useful for newly released models not yet in the list.</span>
               </p>
             </div>
           </div>
           <div class="form-group" id="baseUrlGroup" style="display:none">
-            <label for="baseUrlInput">Base URL</label>
+            <label for="baseUrlInput" data-i18n="baseUrl">Base URL</label>
             <input type="text" id="baseUrlInput" class="input-text" placeholder="http://localhost:11434">
           </div>
           <div class="form-actions">
-            <button class="btn btn-primary" id="testConnBtn">Test Connection</button>
+            <button class="btn btn-primary" id="testConnBtn" data-i18n="testConnection">Test Connection</button>
             <span class="test-result" id="testResult"></span>
           </div>
         </div>
 
         <div class="card">
-          <h2 class="card-title">Provider Guide</h2>
+          <h2 class="card-title" data-i18n="providerGuide">Provider Guide</h2>
           <div class="provider-info" id="providerInfo">
-            <p class="info-muted">Select a provider to see setup instructions.</p>
+            <p class="info-muted" data-i18n="providerSetup">Select a provider to see setup instructions.</p>
           </div>
           <div class="provider-list" id="providerQuickList"></div>
         </div>
@@ -242,8 +243,8 @@
     <!-- ─── Stage 2: Ingest ────────────────────────────────────────── -->
     <section class="stage" id="stage-ingest">
       <div class="stage-header">
-        <h1>Import & Screen References</h1>
-        <p class="stage-desc">Upload reference exports from databases, deduplicate, and screen abstracts with AI.</p>
+        <h1 data-i18n="importReferences">Import & Screen References</h1>
+        <p class="stage-desc" data-i18n="importReferencesDesc">Upload reference exports from databases, deduplicate, and screen abstracts with AI.</p>
       </div>
 
       <div class="pipeline-steps">
@@ -251,13 +252,13 @@
         <div class="pipe-step">
           <div class="pipe-step-header">
             <span class="pipe-num">A</span>
-            <h3>Upload Reference File</h3>
+            <h3 data-i18n="uploadReferenceFile">Upload Reference File</h3>
           </div>
           <div class="pipe-step-body">
             <div class="upload-zone" id="refUploadZone">
               <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              <p>Drop <strong>.ris</strong>, <strong>.bib</strong>, or <strong>.csv</strong> file here</p>
-              <p class="upload-hint">or click to browse</p>
+              <p data-i18n-html="dropReferenceFile">Drop <strong>.ris</strong>, <strong>.bib</strong>, or <strong>.csv</strong> file here</p>
+              <p class="upload-hint" data-i18n="browseFiles">or click to browse</p>
               <input type="file" id="refFileInput" accept=".ris,.bib,.csv,.txt" hidden>
             </div>
             <div class="upload-status" id="refUploadStatus"></div>
@@ -268,18 +269,18 @@
         <div class="pipe-step">
           <div class="pipe-step-header">
             <span class="pipe-num">B</span>
-            <h3>Parse & Deduplicate</h3>
+            <h3 data-i18n="parseDeduplicate">Parse & Deduplicate</h3>
           </div>
           <div class="pipe-step-body">
 <div class="action-bar">
-              <button class="btn btn-secondary" id="parseBtn" disabled>Parse File</button>
-              <button class="btn btn-secondary" id="dedupBtn" disabled>Deduplicate</button>
+              <button class="btn btn-secondary" id="parseBtn" disabled data-i18n="parseFile">Parse File</button>
+              <button class="btn btn-secondary" id="dedupBtn" disabled data-i18n="deduplicate">Deduplicate</button>
             </div>
             <div class="stats-row" id="parseStats"></div>
             <div class="import-summary-panel" id="importSummaryPanel" style="display:none"></div>
             <div class="empty-state empty-state-inline" id="refEmptyState">
-              <h3>No references imported</h3>
-              <p>Upload a reference export file (.ris, .bib, or .csv) from a database, then parse it to start screening.</p>
+              <h3 data-i18n="noReferencesImported">No references imported</h3>
+              <p data-i18n="noReferencesHelp">Upload a reference export file (.ris, .bib, or .csv) from a database, then parse it to start screening.</p>
             </div>
           </div>
         </div>
@@ -288,30 +289,30 @@
         <div class="pipe-step">
           <div class="pipe-step-header">
             <span class="pipe-num">C</span>
-            <h3>AI Abstract Screening</h3>
+            <h3 data-i18n="aiAbstractScreening">AI Abstract Screening</h3>
           </div>
           <div class="pipe-step-body">
             <div class="form-group">
               <div class="label-enhance-row">
-                <label for="screenCriteria">Screening Criteria</label>
+                <label for="screenCriteria" data-i18n="screeningCriteria">Screening Criteria</label>
                 <button class="btn-enhance" id="enhanceScreenCriteria" type="button"
                   data-target="screenCriteria" data-type="screening_criteria">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                  Enhance
+                  <span data-i18n="enhance">Enhance</span>
                 </button>
               </div>
-              <textarea id="screenCriteria" class="input-textarea" rows="6" placeholder="Define your inclusion and exclusion criteria here...&#10;&#10;INCLUSION CRITERIA:&#10;• Study Type: ...&#10;• Population: ...&#10;&#10;EXCLUSION CRITERIA:&#10;• ..."></textarea>
+              <textarea id="screenCriteria" class="input-textarea" rows="6" data-i18n-placeholder="screeningCriteriaHint" placeholder="Define your inclusion and exclusion criteria here...&#10;&#10;INCLUSION CRITERIA:&#10;• Study Type: ...&#10;• Population: ...&#10;&#10;EXCLUSION CRITERIA:&#10;• ..."></textarea>
               <div class="enhance-revert-bar" id="screenCriteriaRevertBar" style="display:none">
                 <span class="enhance-revert-msg">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-                  AI enhanced your criteria
+                  <span data-i18n="criteriaEnhanced">AI enhanced your criteria</span>
                 </span>
-                <button class="btn-revert" data-target="screenCriteria" data-bar="screenCriteriaRevertBar">↩ Revert</button>
+                <button class="btn-revert" data-target="screenCriteria" data-bar="screenCriteriaRevertBar" data-i18n="revert">↩ Revert</button>
               </div>
             </div>
             <div class="action-bar">
-              <button class="btn btn-primary" id="startScreenBtn" disabled>Screen Abstracts</button>
-              <button class="btn btn-danger" id="stopScreenBtn" disabled>Stop</button>
+              <button class="btn btn-primary" id="startScreenBtn" disabled data-i18n="screenAbstracts">Screen Abstracts</button>
+              <button class="btn btn-danger" id="stopScreenBtn" disabled data-i18n="stop">Stop</button>
             </div>
             <div class="progress-section" id="screenProgressSection" style="display:none">
               <div class="progress-bar-wrap">
@@ -326,40 +327,40 @@
       <!-- Reference table -->
       <div class="card" id="refTableCard" style="display:none">
         <div class="card-header-row">
-          <h2 class="card-title">References</h2>
+          <h2 class="card-title" data-i18n="references">References</h2>
           <div class="card-actions">
-            <button class="btn btn-sm btn-secondary" id="exportScreeningBtn">Export Results</button>
+            <button class="btn btn-sm btn-secondary" id="exportScreeningBtn" data-i18n="exportResults">Export Results</button>
           </div>
         </div>
         <div class="ref-list-toolbar">
-          <input type="text" id="refSearchInput" class="input-text input-sm" placeholder="Search title, authors, year, DOI…">
-          <select id="refPageSize" class="input-select input-sm" aria-label="Rows per page">
-            <option value="25">25 rows</option>
-            <option value="50" selected>50 rows</option>
-            <option value="100">100 rows</option>
+          <input type="text" id="refSearchInput" class="input-text input-sm" data-i18n-placeholder="referenceSearch" placeholder="Search title, authors, year, DOI…">
+          <select id="refPageSize" class="input-select input-sm" data-i18n-aria-label="rowsPerPage" aria-label="Rows per page">
+            <option value="25" data-i18n="rows25">25 rows</option>
+            <option value="50" selected data-i18n="rows50">50 rows</option>
+            <option value="100" data-i18n="rows100">100 rows</option>
           </select>
-          <button class="btn btn-sm btn-secondary" id="refClearFilterBtn" type="button">Clear filter</button>
-          <span class="ref-list-showing" id="refShowing">Showing 0 of 0 records</span>
+          <button class="btn btn-sm btn-secondary" id="refClearFilterBtn" type="button" data-i18n="clearFilter">Clear filter</button>
+          <span class="ref-list-showing" id="refShowing" data-i18n="refShowingInitial">Showing 0 of 0 records</span>
         </div>
         <div class="table-wrap ref-table-wrap">
           <table class="data-table" id="refTable">
             <thead>
               <tr>
                 <th>#</th>
-                <th>Title</th>
-                <th>Authors</th>
-                <th>Year</th>
-                <th>Decision</th>
-                <th>Rationale</th>
+                <th data-i18n="title">Title</th>
+                <th data-i18n="authors">Authors</th>
+                <th data-i18n="year">Year</th>
+                <th data-i18n="decision">Decision</th>
+                <th data-i18n="rationale">Rationale</th>
               </tr>
             </thead>
             <tbody id="refTableBody"></tbody>
           </table>
         </div>
         <div class="ref-list-pager">
-          <button class="btn btn-sm btn-secondary" id="refPrevPageBtn" type="button">‹ Prev</button>
-          <span id="refPageInfo" class="ref-list-page-info">Page 1</span>
-          <button class="btn btn-sm btn-secondary" id="refNextPageBtn" type="button">Next ›</button>
+          <button class="btn btn-sm btn-secondary" id="refPrevPageBtn" type="button" data-i18n="prevPage">‹ Prev</button>
+          <span id="refPageInfo" class="ref-list-page-info" data-i18n="refPageInitial">Page 1</span>
+          <button class="btn btn-sm btn-secondary" id="refNextPageBtn" type="button" data-i18n="nextPage">Next ›</button>
         </div>
       </div>
     </section>
@@ -367,62 +368,62 @@
     <!-- ─── Stage 3: Process PDFs ──────────────────────────────────── -->
     <section class="stage" id="stage-process">
       <div class="stage-header">
-        <h1>Full-Text Processing</h1>
-        <p class="stage-desc">Upload PDFs for full-text screening and structured data extraction.</p>
+        <h1 data-i18n="fullTextProcessing">Full-Text Processing</h1>
+        <p class="stage-desc" data-i18n="processDesc">Upload PDFs for full-text screening and structured data extraction.</p>
       </div>
 
       <div class="card-grid">
         <div class="card">
-          <h2 class="card-title">Upload PDFs</h2>
+          <h2 class="card-title" data-i18n="uploadPdfs">Upload PDFs</h2>
           <div class="upload-zone" id="pdfUploadZone">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            <p>Drop <strong>PDF files</strong> here</p>
-            <p class="upload-hint">or click to browse</p>
+            <p data-i18n-html="dropPdfs">Drop <strong>PDF files</strong> here</p>
+            <p class="upload-hint" data-i18n="browseFiles">or click to browse</p>
             <input type="file" id="pdfFileInput" accept=".pdf" multiple hidden>
           </div>
           <div class="upload-status" id="pdfUploadStatus"></div>
           <div class="empty-state empty-state-inline" id="pdfEmptyState">
-            <h3>No PDFs uploaded</h3>
-            <p>Upload full-text PDFs here to run full-text screening and extraction.</p>
+            <h3 data-i18n="noPdfs">No PDFs uploaded</h3>
+            <p data-i18n="noPdfsHelp">Upload full-text PDFs here to run full-text screening and extraction.</p>
           </div>
         </div>
 
         <div class="card">
-          <h2 class="card-title">Processing Options</h2>
+          <h2 class="card-title" data-i18n="processingOptions">Processing Options</h2>
           <div class="form-group">
             <label class="checkbox-label">
               <input type="checkbox" id="parallelCheck" checked>
-              Parallel processing
+              <span data-i18n="parallelProcessing">Parallel processing</span>
             </label>
           </div>
           <div class="form-row">
             <div class="form-group form-half">
-              <label for="workersInput">Max Workers</label>
+              <label for="workersInput" data-i18n="maxWorkers">Max Workers</label>
               <input type="number" id="workersInput" class="input-text" value="3" min="1" max="10">
             </div>
             <div class="form-group form-half">
-              <label for="rateDelayInput">Rate Delay (s)</label>
+              <label for="rateDelayInput" data-i18n="rateDelay">Rate Delay (s)</label>
               <input type="number" id="rateDelayInput" class="input-text" value="1.0" min="0" step="0.5">
             </div>
           </div>
           <div class="form-group">
-            <label class="checkbox-label" title="When enabled, the AI first does a fast abstract screen, then fully screens passing papers. Saves cost/time.">
+            <label class="checkbox-label" data-i18n-title="twoStageHelp" title="When enabled, the AI first does a fast abstract screen, then fully screens passing papers. Saves cost/time.">
               <input type="checkbox" id="twoStageCheck">
-              Two-stage screening
+              <span data-i18n="twoStageScreening">Two-stage screening</span>
               <span class="help-icon">?</span>
             </label>
           </div>
           <div class="form-group">
-            <label class="checkbox-label" title="Skips papers that were already successfully processed in previous runs.">
+            <label class="checkbox-label" data-i18n-title="cacheHelp" title="Skips papers that were already successfully processed in previous runs.">
               <input type="checkbox" id="cacheCheck" checked>
-              Enable caching
+              <span data-i18n="enableCache">Enable caching</span>
               <span class="help-icon">?</span>
             </label>
           </div>
           <div class="form-group">
-            <label class="checkbox-label" title="Also process PDFs inside subfolders of the selected/uploaded PDF folder.">
+            <label class="checkbox-label" data-i18n-title="subfoldersHelp" title="Also process PDFs inside subfolders of the selected/uploaded PDF folder.">
               <input type="checkbox" id="includeSubfoldersCheck">
-              Include subfolders
+              <span data-i18n="includeSubfolders">Include subfolders</span>
               <span class="help-icon">?</span>
             </label>
           </div>
@@ -433,15 +434,15 @@
       <div class="card" id="pdfListCard" style="display:none">
         <div class="card-header-row">
           <div style="display:flex;align-items:center;gap:var(--sp-3)">
-            <h2 class="card-title" style="margin:0">Uploaded PDFs</h2>
+            <h2 class="card-title" style="margin:0" data-i18n="uploadedPdfs">Uploaded PDFs</h2>
             <span class="pdf-count-badge" id="pdfCountBadge">0</span>
           </div>
           <div class="card-actions">
             <button class="btn btn-sm btn-secondary" id="addMorePdfsBtn">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:-1px"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              Add More
+              <span data-i18n="addMore">Add More</span>
             </button>
-            <button class="btn btn-sm btn-danger-outline" id="clearAllPdfsBtn">Clear All</button>
+            <button class="btn btn-sm btn-danger-outline" id="clearAllPdfsBtn" data-i18n="clearAll">Clear All</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -449,9 +450,9 @@
             <thead>
               <tr>
                 <th style="width:3rem">#</th>
-                <th>Filename</th>
-                <th style="width:7rem">Size</th>
-                <th style="width:8rem">Actions</th>
+                <th data-i18n="filename">Filename</th>
+                <th style="width:7rem" data-i18n="size">Size</th>
+                <th style="width:8rem" data-i18n="actions">Actions</th>
               </tr>
             </thead>
             <tbody id="pdfTableBody"></tbody>
@@ -460,81 +461,82 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">Screening & Extraction Criteria</h2>
+        <h2 class="card-title" data-i18n="processCriteria">Screening & Extraction Criteria</h2>
         <div class="form-row">
           <div class="form-group form-half">
             <div class="label-enhance-row">
-              <label for="pdfScreenPrompt">Screening Prompt</label>
+              <label for="pdfScreenPrompt" data-i18n="screeningPrompt">Screening Prompt</label>
               <button class="btn-enhance" id="enhancePdfScreenPrompt" type="button"
                 data-target="pdfScreenPrompt" data-type="screening_prompt">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                Enhance
+                <span data-i18n="enhance">Enhance</span>
               </button>
             </div>
-            <textarea id="pdfScreenPrompt" class="input-textarea" rows="8" placeholder="Your screening criteria for full-text papers..."></textarea>
+            <textarea id="pdfScreenPrompt" class="input-textarea" rows="8" data-i18n-placeholder="screeningPromptHint" placeholder="Your screening criteria for full-text papers..."></textarea>
             <div class="enhance-revert-bar" id="pdfScreenPromptRevertBar" style="display:none">
               <span class="enhance-revert-msg">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-                AI enhanced your prompt
+                <span data-i18n="promptEnhanced">AI enhanced your prompt</span>
               </span>
-              <button class="btn-revert" data-target="pdfScreenPrompt" data-bar="pdfScreenPromptRevertBar">↩ Revert</button>
+              <button class="btn-revert" data-target="pdfScreenPrompt" data-bar="pdfScreenPromptRevertBar" data-i18n="revert">↩ Revert</button>
             </div>
           </div>
           <div class="form-group form-half">
             <div class="label-enhance-row">
-              <label for="extractionFields">Extraction Fields (one per line)</label>
-              <button class="btn-enhance" id="enhanceExtractionFields" type="button"
-                data-target="extractionFields" data-type="extraction_fields">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                Enhance
+              <label for="extractionFields" data-i18n="extractionFields">Extraction Fields (one per line)</label>
+              <button class="btn btn-secondary btn-sm" id="generateFieldGuidanceBtn" type="button" data-i18n="generateGuidance">
+                Generate Field Guidance
               </button>
             </div>
             <textarea id="extractionFields" class="input-textarea" rows="8" placeholder="title&#10;authors&#10;publication_year&#10;study_design&#10;sample_size&#10;main_findings&#10;conclusions&#10;limitations"></textarea>
-            <div class="enhance-revert-bar" id="extractionFieldsRevertBar" style="display:none">
-              <span class="enhance-revert-msg">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-                AI enhanced your fields
-              </span>
-              <button class="btn-revert" data-target="extractionFields" data-bar="extractionFieldsRevertBar">↩ Revert</button>
-            </div>
           </div>
         </div>
+        <section class="field-guidance-panel" id="fieldGuidancePanel" aria-labelledby="fieldGuidanceTitle">
+          <h3 id="fieldGuidanceTitle" data-i18n="fieldGuidance">Field Definitions &amp; Guidance</h3>
+          <p class="info-muted" data-i18n="fieldGuidanceHelp">Add field names above, then edit their boundaries here. Processing uses field names alone until you confirm the definitions.</p>
+          <div class="field-guidance-warnings" id="fieldGuidanceWarnings" role="status" hidden></div>
+          <div class="field-guidance-list" id="fieldGuidanceList"></div>
+          <div class="field-guidance-confirm" id="fieldGuidanceConfirmBar">
+            <span class="status-badge maybe" id="fieldGuidanceStatus" role="status" data-i18n="fieldDraft">Draft — not yet applied</span>
+            <button class="btn btn-secondary btn-sm" id="confirmFieldSpecsBtn" type="button" disabled data-i18n="confirmFields">Confirm Definitions for Extraction</button>
+          </div>
+        </section>
         <div class="form-actions">
-          <button class="btn btn-primary btn-lg" id="startProcessBtn" disabled>Start Processing</button>
-          <button class="btn btn-danger" id="stopProcessBtn" disabled>Stop</button>
+          <button class="btn btn-primary btn-lg" id="startProcessBtn" disabled data-i18n="startProcessing">Start Processing</button>
+          <button class="btn btn-danger" id="stopProcessBtn" disabled data-i18n="stop">Stop</button>
         </div>
       </div>
 
       <!-- Processing monitor -->
       <div class="card" id="monitorCard" style="display:none">
-        <h2 class="card-title">Processing Monitor</h2>
+        <h2 class="card-title" data-i18n="processingMonitor">Processing Monitor</h2>
         <div class="progress-bar-wrap">
           <div class="progress-bar" id="processProgressBar"><span id="processProgressText">0%</span></div>
         </div>
         <div class="kpi-grid" id="kpiGrid">
           <div class="kpi">
             <span class="kpi-value" id="kpiProcessed">0</span>
-            <span class="kpi-label">Processed</span>
+            <span class="kpi-label" data-i18n="processed">Processed</span>
           </div>
           <div class="kpi">
             <span class="kpi-value" id="kpiInclude">0</span>
-            <span class="kpi-label">Included</span>
+            <span class="kpi-label" data-i18n="included">Included</span>
           </div>
           <div class="kpi">
             <span class="kpi-value" id="kpiExclude">0</span>
-            <span class="kpi-label">Excluded</span>
+            <span class="kpi-label" data-i18n="excluded">Excluded</span>
           </div>
           <div class="kpi">
             <span class="kpi-value" id="kpiFlag">0</span>
-            <span class="kpi-label">Flagged</span>
+            <span class="kpi-label" data-i18n="flagged">Flagged</span>
           </div>
           <div class="kpi">
             <span class="kpi-value" id="kpiTokens">0</span>
-            <span class="kpi-label">Tokens</span>
+            <span class="kpi-label" data-i18n="tokens">Tokens</span>
           </div>
           <div class="kpi">
             <span class="kpi-value" id="kpiRate">—</span>
-            <span class="kpi-label">Files/min</span>
+            <span class="kpi-label" data-i18n="filesPerMinute">Files/min</span>
           </div>
         </div>
         <div class="log-area" id="processLog"></div>
@@ -544,34 +546,34 @@
     <!-- ─── Stage 4: Results ───────────────────────────────────────── -->
     <section class="stage" id="stage-results">
       <div class="stage-header">
-        <h1>Review Results</h1>
-        <p class="stage-desc">Inspect screening decisions and extracted data, then export.</p>
+        <h1 data-i18n="reviewResults">Review Results</h1>
+        <p class="stage-desc" data-i18n="reviewResultsDesc">Inspect screening decisions and extracted data, then export.</p>
       </div>
 
       <!-- AI processing run summary -->
       <div class="processing-summary-copy">
-        <h2>AI processing run summary</h2>
-        <p>These counts describe the current AI-assisted processing run. They are not PRISMA-ready human-final counts.</p>
+        <h2 data-i18n="processingRunSummary">AI processing run summary</h2>
+        <p data-i18n="processingRunHelp">These counts describe the current AI-assisted processing run. They are not PRISMA-ready human-final counts.</p>
       </div>
       <div class="processing-run-summary" id="processingRunSummary">
         <div class="processing-node">
           <span class="processing-count" id="processingIdentified">—</span>
-          <span class="processing-label">Identified</span>
+          <span class="processing-label" data-i18n="identified">Identified</span>
         </div>
         <span class="processing-arrow">↓</span>
         <div class="processing-node">
           <span class="processing-count" id="processingScreened">—</span>
-          <span class="processing-label">Screened</span>
+          <span class="processing-label" data-i18n="screened">Screened</span>
         </div>
         <span class="processing-arrow">↓</span>
         <div class="processing-node processing-include">
           <span class="processing-count" id="processingIncluded">—</span>
-          <span class="processing-label">Included</span>
+          <span class="processing-label" data-i18n="included">Included</span>
         </div>
         <span class="processing-arrow-side">→</span>
         <div class="processing-node processing-exclude">
           <span class="processing-count" id="processingExcluded">—</span>
-          <span class="processing-label">Excluded</span>
+          <span class="processing-label" data-i18n="excluded">Excluded</span>
         </div>
       </div>
 
@@ -579,51 +581,51 @@
       <div class="card workspace-review-card" id="workspaceReviewCard" style="display:none">
         <div class="card-header-row">
           <div>
-            <h2 class="card-title">Workspace Review Queue</h2>
+            <h2 class="card-title" data-i18n="reviewQueue">Workspace Review Queue</h2>
             <div class="review-summary-chips" id="reviewSummaryChips"></div>
-            <p class="review-helper-copy">AI suggestions are not final. Use human decisions to finalize include, exclude, or maybe status. Full-text exclusions should include a reason.</p>
+            <p class="review-helper-copy" data-i18n="reviewQueueHelp">AI suggestions are not final. Use human decisions to finalize include, exclude, or maybe status. Full-text exclusions should include a reason.</p>
           </div>
           <div class="filter-row">
-            <select id="reviewStageFilter" class="input-select input-sm" aria-label="Review stage filter">
-              <option value="">All stages</option>
-              <option value="title_abstract">Title/abstract</option>
-              <option value="full_text">Full text</option>
+            <select id="reviewStageFilter" class="input-select input-sm" data-i18n-aria-label="reviewStageFilter" aria-label="Review stage filter">
+              <option value="" data-i18n="allStages">All stages</option>
+              <option value="title_abstract" data-i18n="titleAbstract">Title/abstract</option>
+              <option value="full_text" data-i18n="fullText">Full text</option>
             </select>
-            <select id="reviewStatusFilter" class="input-select input-sm" aria-label="Review status filter">
-              <option value="">All statuses</option>
-              <option value="pending">Pending</option>
-              <option value="suggested">Suggested</option>
-              <option value="included">Included</option>
-              <option value="excluded">Excluded</option>
-              <option value="maybe">Maybe</option>
-              <option value="failed">Failed</option>
+            <select id="reviewStatusFilter" class="input-select input-sm" data-i18n-aria-label="reviewStatusFilter" aria-label="Review status filter">
+              <option value="" data-i18n="allStatuses">All statuses</option>
+              <option value="pending" data-i18n="pending">Pending</option>
+              <option value="suggested" data-i18n="suggested">Suggested</option>
+              <option value="included" data-i18n="included">Included</option>
+              <option value="excluded" data-i18n="excluded">Excluded</option>
+              <option value="maybe" data-i18n="maybe">Maybe</option>
+              <option value="failed" data-i18n="failed">Failed</option>
             </select>
-            <select id="reviewOriginFilter" class="input-select input-sm" aria-label="Record origin filter">
-              <option value="">All origins</option>
-              <option value="imported_reference">Imported references</option>
-              <option value="pdf_only">PDF-only records</option>
-              <option value="manual">Manual records</option>
+            <select id="reviewOriginFilter" class="input-select input-sm" data-i18n-aria-label="recordOriginFilter" aria-label="Record origin filter">
+              <option value="" data-i18n="allOrigins">All origins</option>
+              <option value="imported_reference" data-i18n="importedReferences">Imported references</option>
+              <option value="pdf_only" data-i18n="pdfOnly">PDF-only records</option>
+              <option value="manual" data-i18n="manualRecords">Manual records</option>
             </select>
-            <button class="btn btn-sm btn-secondary" id="clearReviewFiltersBtn" type="button">Clear filters</button>
-            <button class="btn btn-sm btn-secondary" id="showAllReviewItemsBtn" type="button">Show all</button>
-            <button class="btn btn-sm btn-secondary" id="refreshReviewQueueBtn" type="button">Refresh</button>
+            <button class="btn btn-sm btn-secondary" id="clearReviewFiltersBtn" type="button" data-i18n="clearFilters">Clear filters</button>
+            <button class="btn btn-sm btn-secondary" id="showAllReviewItemsBtn" type="button" data-i18n="showAll">Show all</button>
+            <button class="btn btn-sm btn-secondary" id="refreshReviewQueueBtn" type="button" data-i18n="refresh">Refresh</button>
           </div>
         </div>
 <div class="review-queue-context" id="reviewQueueContext">
           <div class="review-queue-meta" id="reviewQueueMeta"></div>
           <div class="review-queue-explanation" id="reviewQueueExplanation"></div>
-          <div class="review-queue-showing" id="reviewQueueShowing">Showing 0 of 0 review items</div>
+          <div class="review-queue-showing" id="reviewQueueShowing" data-i18n="queueShowingInitial">Showing 0 of 0 review items</div>
         </div>
         <div class="table-wrap review-table-wrap">
           <table class="data-table review-table" id="reviewQueueTable">
             <thead>
               <tr>
-                <th>Item</th>
-                <th>Stage</th>
-                <th>Status</th>
-                <th>AI suggestion (not final)</th>
-                <th>Human final decision</th>
-                <th>Decision</th>
+                <th data-i18n="item">Item</th>
+                <th data-i18n="stage">Stage</th>
+                <th data-i18n="status">Status</th>
+                <th data-i18n="aiSuggestionHeader">AI suggestion (not final)</th>
+                <th data-i18n="humanDecisionHeader">Human final decision</th>
+                <th data-i18n="decision">Decision</th>
               </tr>
             </thead>
             <tbody id="reviewQueueBody"></tbody>
@@ -635,59 +637,59 @@
       <div class="card workspace-export-card" id="workspaceExportCard" style="display:none">
         <div class="card-header-row">
           <div>
-            <h2 class="card-title">Workspace Exports</h2>
-            <p class="review-helper-copy">PRISMA-ready counts are derived from workspace data and should be checked before reporting.</p>
-            <p class="review-helper-copy">AI-only suggestions are not final decisions.</p>
+            <h2 class="card-title" data-i18n="workspaceExports">Workspace Exports</h2>
+            <p class="review-helper-copy" data-i18n="workspaceExportsHelp">PRISMA-ready counts are derived from workspace data and should be checked before reporting.</p>
+            <p class="review-helper-copy" data-i18n="aiOnlyHelp">AI-only suggestions are not final decisions.</p>
           </div>
           <div class="card-actions">
-            <button class="btn btn-sm btn-primary" id="generateWorkspaceExportsBtn" type="button">Generate workspace exports</button>
-            <button class="btn btn-sm btn-secondary" id="refreshWorkspaceExportsBtn" type="button">Refresh</button>
+            <button class="btn btn-sm btn-primary" id="generateWorkspaceExportsBtn" type="button" data-i18n="generateWorkspaceExports">Generate workspace exports</button>
+            <button class="btn btn-sm btn-secondary" id="refreshWorkspaceExportsBtn" type="button" data-i18n="refresh">Refresh</button>
           </div>
         </div>
-        <div class="workspace-export-meta" id="workspaceExportMeta">No workspace export generated yet.</div>
+        <div class="workspace-export-meta" id="workspaceExportMeta" data-i18n="noWorkspaceExport">No workspace export generated yet.</div>
         <div class="workspace-export-files" id="workspaceExportFiles"></div>
       </div>
 
       <!-- Results tabs -->
       <div class="results-tabs">
-        <button class="res-tab active" data-restab="screening">Screening</button>
-        <button class="res-tab" data-restab="extraction">Extraction</button>
+        <button class="res-tab active" data-restab="screening" data-i18n="screening">Screening</button>
+        <button class="res-tab" data-restab="extraction" data-i18n="extraction">Extraction</button>
       </div>
 
       <div class="res-panel active" id="panel-screening">
         <div class="card-header-row">
           <div class="filter-row">
             <select id="decisionFilter" class="input-select input-sm">
-              <option value="">All decisions</option>
-              <option value="Likely Include">Likely Include</option>
-              <option value="Likely Exclude">Likely Exclude</option>
-              <option value="Flag for Review">Flag for Review</option>
-              <option value="Error">Error</option>
+              <option value="" data-i18n="allDecisions">All decisions</option>
+              <option value="Likely Include" data-i18n="likelyInclude">Likely Include</option>
+              <option value="Likely Exclude" data-i18n="likelyExclude">Likely Exclude</option>
+              <option value="Flag for Review" data-i18n="flagReview">Flag for Review</option>
+              <option value="Error" data-i18n="error">Error</option>
             </select>
-            <input type="text" id="searchResults" class="input-text input-sm" placeholder="Search...">
+            <input type="text" id="searchResults" class="input-text input-sm" data-i18n-placeholder="search" placeholder="Search...">
           </div>
           <div class="card-actions">
-            <button class="btn btn-sm btn-primary" id="exportScreeningXlsx">Export .xlsx</button>
+            <button class="btn btn-sm btn-primary" id="exportScreeningXlsx" data-i18n="exportXlsx">Export .xlsx</button>
           </div>
         </div>
         <div class="table-wrap">
           <table class="data-table" id="screeningTable">
             <thead>
               <tr>
-                <th>File</th>
-                <th>Decision</th>
-                <th>Stage</th>
-                <th>Reasoning</th>
-                <th>Time</th>
-                <th>Tokens</th>
+                <th data-i18n="file">File</th>
+                <th data-i18n="decision">Decision</th>
+                <th data-i18n="stage">Stage</th>
+                <th data-i18n="reasoning">Reasoning</th>
+                <th data-i18n="time">Time</th>
+                <th data-i18n="tokens">Tokens</th>
               </tr>
             </thead>
             <tbody id="screeningTableBody">
               <tr><td colspan="6">
                 <div class="empty-state">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                  <h3>No Screening Results</h3>
-                  <p>Process some PDFs or references first to see results here.</p>
+                  <h3 data-i18n="noScreeningResults">No Screening Results</h3>
+                  <p data-i18n="noScreeningResultsHelp">Process some PDFs or references first to see results here.</p>
                 </div>
               </td></tr>
             </tbody>
@@ -697,10 +699,22 @@
 
       <div class="res-panel" id="panel-extraction">
         <div class="card-header-row">
-          <h3 class="card-title">Extracted Data</h3>
+          <h3 class="card-title" data-i18n="extractedData">Extracted Data</h3>
           <div class="card-actions">
-            <button class="btn btn-sm btn-primary" id="exportExtractionXlsx">Export .xlsx</button>
+            <button class="btn btn-sm btn-primary" id="exportExtractionXlsx" data-i18n="exportXlsx">Export .xlsx</button>
           </div>
+        </div>
+        <p class="extraction-persistence" data-i18n="extractionPersistence">Restarting the local server clears the extraction table. Export results as .xlsx or use the generated .csv file to keep a copy.</p>
+        <section class="extraction-grounding" aria-labelledby="extractionGroundingTitle">
+          <h4 id="extractionGroundingTitle" data-i18n="evidenceSummary">Evidence Grounding Summary</h4>
+          <div class="extraction-grounding-summary" id="extractionGroundingSummary" aria-live="polite"></div>
+        </section>
+        <div class="extraction-toolbar">
+          <label for="extractionSearchInput" data-i18n="searchExtractions">Search extracted data</label>
+          <input class="input-text" id="extractionSearchInput" type="search" data-i18n-placeholder="searchExtractionsHint" placeholder="File, field, answer or quote">
+          <label class="extraction-review-toggle" for="extractionNeedsReviewOnly">
+            <input id="extractionNeedsReviewOnly" type="checkbox"> <span data-i18n="extractionReviewOnly">Needs Review Only</span>
+          </label>
         </div>
         <div class="table-wrap">
           <table class="data-table" id="extractionTable">
@@ -709,8 +723,8 @@
               <tr><td>
                 <div class="empty-state">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
-                  <h3>No Extraction Data</h3>
-                  <p>Run full-text processing on PDFs to extract data.</p>
+                  <h3 data-i18n="noExtractionData">No Extraction Data</h3>
+                  <p data-i18n="noExtractionDataHelp">Run full-text processing on PDFs to extract data.</p>
                 </div>
               </td></tr>
             </tbody>
@@ -727,7 +741,7 @@
   <footer class="appfooter">
     <span>SLR Assistant {{ version_tag }}</span>
     <span class="footer-sep">·</span>
-    <a href="https://opensource.org/license/mit" target="_blank" rel="noopener" class="footer-link">MIT License</a>
+    <a href="https://opensource.org/license/mit" target="_blank" rel="noopener" class="footer-link" data-i18n="license">MIT License</a>
     <span class="footer-sep">·</span>
     <a href="https://github.com/sadeghanisi/SLR" target="_blank" rel="noopener" class="footer-link">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-2px;margin-right:3px"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
@@ -737,10 +751,10 @@
 
   <!-- Detail modal -->
   <div class="modal-overlay" id="detailModal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-header">
-        <h3 id="modalTitle">Paper Details</h3>
-        <button class="modal-close" id="modalClose">&times;</button>
+        <h3 id="modalTitle" data-i18n="paperDetails">Paper Details</h3>
+        <button class="modal-close" id="modalClose" type="button" data-i18n-aria-label="closeDetails" aria-label="Close details">&times;</button>
       </div>
       <div class="modal-body" id="modalBody"></div>
     </div>
@@ -753,78 +767,79 @@
   <!-- Help & Guide Drawer                                                -->
   <!-- ═══════════════════════════════════════════════════════════════════ -->
   <div class="help-backdrop" id="helpBackdrop"></div>
-  <aside class="help-drawer" id="helpDrawer" aria-label="Help and Guide" aria-hidden="true">
+  <aside class="help-drawer" id="helpDrawer" data-i18n-aria-label="helpArea" aria-label="Help and Guide" aria-hidden="true">
     <div class="help-drawer-header">
       <div>
-        <h2 class="help-drawer-title">Help &amp; Guide</h2>
+        <h2 class="help-drawer-title" data-i18n="helpHeading">Help &amp; Guide</h2>
         <span class="help-drawer-version">{{ version_tag }}</span>
       </div>
-      <button class="help-drawer-close" id="helpClose" aria-label="Close help">&times;</button>
+      <button class="help-drawer-close" id="helpClose" data-i18n-aria-label="closeHelp" aria-label="Close help">&times;</button>
     </div>
     <div class="help-drawer-body">
       <nav class="help-nav" id="helpNav">
-        <button class="help-nav-btn active" data-topic="quickstart">Quick Start</button>
-        <button class="help-nav-btn" data-topic="providers">AI Providers</button>
-        <button class="help-nav-btn" data-topic="configure">1 · Configure</button>
-        <button class="help-nav-btn" data-topic="ingest">2 · Ingest &amp; Screen</button>
-        <button class="help-nav-btn" data-topic="process">3 · Full-Text Processing</button>
-        <button class="help-nav-btn" data-topic="results">4 · Results &amp; Export</button>
-        <button class="help-nav-btn" data-topic="criteria">Writing Criteria</button>
-        <button class="help-nav-btn" data-topic="costs">Cost Guide</button>
-        <button class="help-nav-btn" data-topic="faq">FAQ &amp; Troubleshooting</button>
-        <button class="help-nav-btn help-nav-btn--warn" data-topic="disclaimer">⚠ Disclaimer</button>
+        <button class="help-nav-btn active" data-topic="quickstart" data-i18n="quickStart">Quick Start</button>
+        <button class="help-nav-btn" data-topic="providers" data-i18n="helpProviders">AI Providers</button>
+        <button class="help-nav-btn" data-topic="configure" data-i18n="helpConfigure">1 · Configure</button>
+        <button class="help-nav-btn" data-topic="ingest" data-i18n="helpImport">2 · Ingest &amp; Screen</button>
+        <button class="help-nav-btn" data-topic="process" data-i18n="helpProcess">3 · Full-Text Processing</button>
+        <button class="help-nav-btn" data-topic="results" data-i18n="helpResults">4 · Results &amp; Export</button>
+        <button class="help-nav-btn" data-topic="criteria" data-i18n="helpCriteria">Writing Criteria</button>
+        <button class="help-nav-btn" data-topic="costs" data-i18n="helpCosts">Cost Guide</button>
+        <button class="help-nav-btn" data-topic="faq" data-i18n="helpFaq">FAQ &amp; Troubleshooting</button>
+        <button class="help-nav-btn help-nav-btn--warn" data-topic="disclaimer" data-i18n="helpDisclaimer">⚠ Disclaimer</button>
       </nav>
 
-      <div class="help-content" id="helpContent">
+      <div class="help-content" id="helpContent" data-topic="quickstart">
+        <p class="help-language-notice" data-i18n="helpEnglishNotice">Detailed reference documentation is available in English.</p>
 
         <!-- ── Quick Start ───────────────────────────────────────── -->
         <section class="help-topic active" id="htopic-quickstart">
-          <h3>Quick Start</h3>
-          <p class="help-lead">Five steps from zero to your first results.</p>
+          <h3 data-i18n="quickStart">Quick Start</h3>
+          <p class="help-lead" data-i18n="quickStartLead">Five steps from zero to your first results.</p>
 
           <div class="help-step">
             <span class="help-step-num">1</span>
             <div>
-              <strong>Launch the server</strong>
-              <p>Double-click <code>run.bat</code> (Windows), or activate the virtual environment and run <code>python app.py</code>. Then open <a href="http://127.0.0.1:5000" target="_blank" rel="noopener">http://127.0.0.1:5000</a> in your browser.</p>
+              <strong data-i18n="quickLaunch">Launch the server</strong>
+              <p><span data-i18n-html="quickLaunchBeforeLink">Double-click <code>run.bat</code> (Windows), or activate the virtual environment and run <code>python app.py</code>. Then open </span><a href="http://127.0.0.1:5000" target="_blank" rel="noopener">http://127.0.0.1:5000</a><span data-i18n="quickLaunchAfterLink"> in your browser.</span></p>
             </div>
           </div>
           <div class="help-step">
             <span class="help-step-num">2</span>
             <div>
-              <strong>Stage 1 — Configure</strong>
-              <p>Select an AI provider, paste your API key, choose a model, and click <em>Test Connection</em>. If it shows a green check, you're ready.</p>
+              <strong data-i18n="quickConfigure">Stage 1 — Configure</strong>
+              <p><span data-i18n="quickConfigureBeforeAction">Select an AI provider, paste your API key, choose a model, and click </span><em data-i18n="testConnection">Test Connection</em><span data-i18n="quickConfigureAfterAction">. If it shows a green check, you're ready.</span></p>
             </div>
           </div>
           <div class="help-step">
             <span class="help-step-num">3</span>
             <div>
-              <strong>Stage 2 — Ingest &amp; Screen</strong>
-              <p>Upload a reference file (<code>.ris</code>, <code>.bib</code>, <code>.csv</code>) exported from PubMed, Scopus, or Web of Science. Parse it, deduplicate, then optionally run AI abstract screening.</p>
+              <strong data-i18n="quickImport">Stage 2 — Ingest &amp; Screen</strong>
+              <p data-i18n-html="quickImportText">Upload a reference file (<code>.ris</code>, <code>.bib</code>, <code>.csv</code>) exported from PubMed, Scopus, or Web of Science. Parse it, deduplicate, then optionally run AI abstract screening.</p>
             </div>
           </div>
           <div class="help-step">
             <span class="help-step-num">4</span>
             <div>
-              <strong>Stage 3 — Full-Text Processing</strong>
-              <p>Upload your PDF papers, set your screening prompt and extraction fields, then click <em>Start Processing</em>. Watch live progress in the monitor.</p>
+              <strong data-i18n="quickProcess">Stage 3 — Full-Text Processing</strong>
+              <p><span data-i18n="quickProcessBeforeAction">Upload your PDF papers, set your screening prompt and extraction fields, then click </span><em data-i18n="startProcessing">Start Processing</em><span data-i18n="quickProcessAfterAction">. Watch live progress in the monitor.</span></p>
             </div>
           </div>
           <div class="help-step">
             <span class="help-step-num">5</span>
             <div>
-              <strong>Stage 4 — Results &amp; Export</strong>
-              <p>Review AI decisions, filter by Include / Exclude / Flag, click rows for full reasoning, and export to <code>.xlsx</code>.</p>
+              <strong data-i18n="quickResults">Stage 4 — Results &amp; Export</strong>
+              <p data-i18n-html="quickResultsText">Review AI decisions, filter by Include / Exclude / Flag, click rows for full reasoning, and export to <code>.xlsx</code>.</p>
             </div>
           </div>
 
           <div class="help-tip">
-            <strong>Tip:</strong> Your non-secret settings (provider, model, Base URL, criteria) are saved automatically between sessions. API keys are not saved by the Web App.
+            <strong data-i18n="quickTipLabel">Tip:</strong> <span data-i18n="quickTip">Your non-secret settings (provider, model, Base URL, criteria) are saved automatically between sessions. API keys are not saved by the Web App.</span>
           </div>
         </section>
 
         <!-- ── AI Providers ──────────────────────────────────────── -->
-        <section class="help-topic" id="htopic-providers">
+        <section class="help-topic" id="htopic-providers" lang="en">
           <h3>AI Providers</h3>
           <p class="help-lead">Native providers and OpenAI-compatible profiles are supported. All cloud providers require an API key except local endpoints such as Ollama.</p>
           <div class="help-tip">
@@ -889,7 +904,7 @@
         </section>
 
         <!-- ── Stage 1: Configure ────────────────────────────────── -->
-        <section class="help-topic" id="htopic-configure">
+        <section class="help-topic" id="htopic-configure" lang="en">
           <h3>Stage 1 · Configure</h3>
           <p class="help-lead">Set up your AI provider before anything else. Settings are saved automatically.</p>
 
@@ -915,7 +930,7 @@
         </section>
 
         <!-- ── Stage 2: Ingest ───────────────────────────────────── -->
-        <section class="help-topic" id="htopic-ingest">
+        <section class="help-topic" id="htopic-ingest" lang="en">
           <h3>Stage 2 · Ingest &amp; Screen</h3>
           <p class="help-lead">Import references from databases, remove duplicates, and screen abstracts with AI.</p>
 
@@ -949,7 +964,7 @@
         </section>
 
         <!-- ── Stage 3: Process ──────────────────────────────────── -->
-        <section class="help-topic" id="htopic-process">
+        <section class="help-topic" id="htopic-process" lang="en">
           <h3>Stage 3 · Full-Text Processing</h3>
           <p class="help-lead">Upload PDFs for AI-powered screening and structured data extraction.</p>
 
@@ -983,7 +998,7 @@
         </section>
 
         <!-- ── Stage 4: Results ──────────────────────────────────── -->
-        <section class="help-topic" id="htopic-results">
+        <section class="help-topic" id="htopic-results" lang="en">
           <h3>Stage 4 · Results &amp; Export</h3>
           <p class="help-lead">Review AI-assisted processing results and prepare data for human-verified reporting.</p>
 
@@ -1013,7 +1028,7 @@
         </section>
 
         <!-- ── Writing Criteria ──────────────────────────────────── -->
-        <section class="help-topic" id="htopic-criteria">
+        <section class="help-topic" id="htopic-criteria" lang="en">
           <h3>Writing Criteria</h3>
           <p class="help-lead">Well-written criteria are the most important factor in review quality.</p>
 
@@ -1064,7 +1079,7 @@ funding</pre>
         </section>
 
         <!-- ── Cost Guide ────────────────────────────────────────── -->
-        <section class="help-topic" id="htopic-costs">
+        <section class="help-topic" id="htopic-costs" lang="en">
           <h3>Cost Guide</h3>
           <p class="help-lead">Most full systematic reviews cost less than $1 USD in API fees.</p>
 
@@ -1097,7 +1112,7 @@ funding</pre>
         </section>
 
         <!-- ── FAQ ───────────────────────────────────────────────── -->
-        <section class="help-topic" id="htopic-faq">
+        <section class="help-topic" id="htopic-faq" lang="en">
           <h3>FAQ &amp; Troubleshooting</h3>
 
           <details class="help-faq">
@@ -1176,7 +1191,7 @@ funding</pre>
         </section>
 
         <!-- ── Disclaimer & Notice ─────────────────────────────── -->
-        <section class="help-topic" id="htopic-disclaimer">
+        <section class="help-topic" id="htopic-disclaimer" lang="en">
 
           <div class="disclaimer-banner">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -1293,6 +1308,7 @@ funding</pre>
     </div><!-- /help-drawer-body -->
   </aside>
 
+  <script src="/static/js/i18n.js"></script>
   <script src="/static/js/app.js"></script>
 </body>
 </html>
